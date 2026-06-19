@@ -92,7 +92,7 @@ android {
         applicationId "com.escronet"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode project.hasProperty('versionCode') ? project.versionCode.toInteger() : 1
+        versionCode project.hasProperty('versionCode') ? project.versionCode.toInteger() : 3
         versionName project.hasProperty('versionName') ? project.versionName : "1.0"
     }
     signingConfigs {
