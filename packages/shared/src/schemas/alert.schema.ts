@@ -12,6 +12,10 @@ export type UpdateAlertStatusInput = z.infer<typeof UpdateAlertStatusInputSchema
 
 export const UpdateAlertRiskInputSchema = z.object({
   riskLevel: z.nativeEnum(RiskLevel),
+  // Detection evidence. Fields that are omitted keep their stored value.
+  score: z.number().min(0).max(1).optional(),
+  transcriptSnippet: z.string().optional(),
+  category: z.string().optional(),
 });
 export type UpdateAlertRiskInput = z.infer<typeof UpdateAlertRiskInputSchema>;
 

@@ -1,12 +1,12 @@
 # Escronet — Claude Development Guide
 
-Escronet is an on-device scam call prevention platform. It detects calls from unsaved contacts, transcribes in-call audio via on-device Whisper, classifies transcripts with an ONNX model, and fires a local notification if the call looks like a scam. Alerts can also be forwarded to designated contacts via the backend.
+Escronet is an on-device scam call prevention platform. It detects calls from unsaved contacts, transcribes in-call audio via on-device Whisper (whisper.cpp, in Kotlin), flags scam phrases in transcripts with a keyword analyzer, and fires a local notification if the call looks like a scam. Alerts can also be forwarded to designated contacts via the backend.
 
 ## Monorepo layout
 
 | Workspace    | Path               | Stack                                   |
 | ------------ | ------------------ | --------------------------------------- |
-| Mobile app   | `apps/mobile/`     | React Native 0.76, Kotlin, ONNX Runtime |
+| Mobile app   | `apps/mobile/`     | React Native 0.76, Kotlin, whisper.cpp  |
 | Backend API  | `apps/backend/`    | NestJS, TypeORM, PostgreSQL, tRPC       |
 | Shared types | `packages/shared/` | tRPC router, Zod contracts              |
 
@@ -60,7 +60,7 @@ All tRPC handlers must implement entry point functions with only 1 paramater (in
 - [Architecture & data flow](docs/architecture.md) — system design, call detection pipeline, current build state
 - [Actors](docs/actors.md) — human roles (USER, GUARDIAN, MODERATOR, ADMIN) and system roles (CALL_ANALYZER, MOBILE_SUPPORT, REMOTE_SUPPORT)
 - [Risk levels](docs/risk-levels.md) — how a call's scam risk is classified (NONE → HIGHEST) and what triggers each level
-- [Android native layer](docs/android.md) — Kotlin service, broadcast receiver, notifications, IDE gotchas
+- [Android native layer](docs/android.md) — Kotlin service, broadcast receiver, audio pipeline (recording → Whisper → keyword analysis), call_ended delivery, whisper.cpp build, debug commands
 - [Mobile app](docs/mobile.md) — component contracts, native module interfaces, platform conventions
 - [Call Processor](docs/call-processor.md) — background service risk-level handling and backend events
 - [Analyzer](docs/analyzer.md) — audio chunk pipeline, language support, scam categories, Guardian service emission

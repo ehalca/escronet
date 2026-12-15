@@ -7,6 +7,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { getAuth } from "@react-native-firebase/auth";
 import { SmsOtpBanner } from "../components/SmsOtpBanner";
 import notifee from "@notifee/react-native";
+import i18next from "i18next";
 
 const OverlayPermission = NativeModules.OverlayPermission as
   | { isGranted: () => Promise<boolean>; requestPermission: () => void }
@@ -17,7 +18,7 @@ import { navigationRef, navigateToAlerts } from "./navigationRef";
 import { ensureAuthenticated, listenForAccountDeletion, listenForTokenRefresh } from "../services/authService";
 import { clearAuth } from "../storage/authStore";
 import { api } from "../api/api";
-import { startCallEventListener } from "../services/callEventService";
+import { startCallEventListener, recoverMissedCallEnd } from "../services/callEventService";
 import { connectWs } from "../services/wsService";
 import { initMigration, syncIfStale } from "../services/migrationService";
 import {
@@ -101,6 +102,9 @@ export function AppNavigator(): React.JSX.Element {
               await resetToFreshIdentity();
             }
           }
+
+          // If a call ended while JS couldn't receive call_ended, close its alert now.
+          if (Platform.OS === "android") await recoverMissedCallEnd();
         }
       }
       prevState = nextState;
@@ -120,6 +124,8 @@ export function AppNavigator(): React.JSX.Element {
         if (Platform.OS === "android") {
           await initMigration();
           await syncIfStale();
+          // Cold start after the app was killed: the foreground listener won't fire.
+          await recoverMissedCallEnd();
         }
         if (Platform.OS === "android") {
           // RECEIVE_SMS — dangerous permission required so the Kotlin service
@@ -132,6 +138,18 @@ export function AppNavigator(): React.JSX.Element {
                 "Escronet needs to read incoming SMS to detect OTP codes sent during suspicious calls.",
               buttonPositive: "Allow",
               buttonNegative: "Deny",
+            },
+          ).catch(() => null);
+
+          // RECORD_AUDIO — dangerous permission required so the Kotlin service can
+          // record the user's side of a suspicious call for on-device Whisper analysis.
+          await PermissionsAndroid.request(
+            PermissionsAndroid.PERMISSIONS.RECORD_AUDIO,
+            {
+              title: i18next.t("permissions.microphone.title"),
+              message: i18next.t("permissions.microphone.message"),
+              buttonPositive: i18next.t("permissions.microphone.allow"),
+              buttonNegative: i18next.t("permissions.microphone.deny"),
             },
           ).catch(() => null);
 

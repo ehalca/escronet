@@ -44,7 +44,7 @@ export class AlertsController {
     @Param("id", ParseUUIDPipe) id: string,
     @Body(new ZodValidationPipe(UpdateAlertRiskInputSchema)) body: UpdateAlertRiskInput,
   ) {
-    return this.alertsService.updateAlertRisk(id, userId, body.riskLevel);
+    return this.alertsService.updateAlertRisk(id, userId, body);
   }
 
   @Patch(":id/status")

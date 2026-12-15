@@ -82,6 +82,69 @@ def enableProguardInReleaseBuilds = false
  */
 def jscFlavor = 'org.webkit:android-jsc:+'
 
+/**
+ * On-device Whisper: model + whisper.cpp sources are not stored in this repo.
+ *   - whisper.cpp is a git submodule (src/main/cpp/whisper.cpp): `git submodule update --init`
+ *   - the model is downloaded into src/main/assets/models/ (gitignored) and verified by SHA-256.
+ * To change model, update all three values below (hash from the Hugging Face file page).
+ */
+def whisperModelUrl    = "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-tiny.bin"
+def whisperModelSha256 = "be07e048e1e599ad46341c8d2a135645097a538221678b7acdd1b1919c6e1b21"
+def whisperModelFile   = file("src/main/assets/models/ggml-tiny.bin")
+
+def sha256Of = { File f ->
+    def digest = java.security.MessageDigest.getInstance("SHA-256")
+    f.withInputStream { is ->
+        byte[] buf = new byte[1 << 16]
+        int n
+        while ((n = is.read(buf)) > 0) digest.update(buf, 0, n)
+    }
+    digest.digest().encodeHex().toString()
+}
+
+tasks.register("checkWhisperSources") {
+    description = "Fails early with a clear message if the whisper.cpp submodule is not checked out."
+    def cmakeLists = file("src/main/cpp/whisper.cpp/CMakeLists.txt")
+    doLast {
+        if (!cmakeLists.exists()) {
+            throw new GradleException(
+                "whisper.cpp submodule is missing. Run: git submodule update --init --recursive")
+        }
+    }
+}
+
+tasks.register("downloadWhisperModel") {
+    description = "Downloads the Whisper model into assets/ if missing or corrupt, verifying its SHA-256."
+    // Gradle re-runs the task when the URL/hash change or the file is modified/deleted.
+    inputs.property("url", whisperModelUrl)
+    inputs.property("sha256", whisperModelSha256)
+    outputs.file(whisperModelFile)
+    doLast {
+        if (whisperModelFile.exists() && sha256Of(whisperModelFile) == whisperModelSha256) {
+            return
+        }
+        whisperModelFile.parentFile.mkdirs()
+        def tmp = new File(whisperModelFile.path + ".part")
+        logger.lifecycle("Downloading Whisper model from ${whisperModelUrl} ...")
+        new URL(whisperModelUrl).openStream().withCloseable { input ->
+            tmp.withOutputStream { out -> out << input }
+        }
+        def actual = sha256Of(tmp)
+        if (actual != whisperModelSha256) {
+            tmp.delete()
+            throw new GradleException(
+                "Whisper model checksum mismatch: expected ${whisperModelSha256}, got ${actual}")
+        }
+        whisperModelFile.delete()
+        if (!tmp.renameTo(whisperModelFile)) {
+            throw new GradleException("Could not move ${tmp} to ${whisperModelFile}")
+        }
+        logger.lifecycle("Whisper model saved to ${whisperModelFile} (${whisperModelFile.length()} bytes)")
+    }
+}
+
+tasks.named("preBuild") { dependsOn("checkWhisperSources", "downloadWhisperModel") }
+
 android {
     ndkVersion rootProject.ext.ndkVersion
     buildToolsVersion rootProject.ext.buildToolsVersion
@@ -94,6 +157,20 @@ android {
         targetSdkVersion rootProject.ext.targetSdkVersion
         versionCode project.hasProperty('versionCode') ? project.versionCode.toInteger() : 3
         versionName project.hasProperty('versionName') ? project.versionName : "1.0"
+
+        externalNativeBuild {
+            cmake {
+                cppFlags "-std=c++17"
+                abiFilters "arm64-v8a", "armeabi-v7a", "x86_64"
+            }
+        }
+    }
+
+    externalNativeBuild {
+        cmake {
+            path "src/main/cpp/CMakeLists.txt"
+            version "3.22.1"
+        }
     }
     signingConfigs {
         debug {

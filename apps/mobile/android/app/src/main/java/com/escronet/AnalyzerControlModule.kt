@@ -35,6 +35,11 @@ class AnalyzerControlModule(context: ReactApplicationContext) :
     companion object {
         const val PREFS_NAME = "escronet_prefs"
         const val KEY_ENABLED = "analyzer_enabled"
+        // Set true while a monitored call is in progress; cleared when call ends.
+        const val KEY_CALL_MONITORING = "call_monitoring_active"
+        // Set true by onIdle() when the call_ended event couldn't reach JS immediately.
+        // JS reads and atomically clears this via consumePendingCallEnd().
+        const val KEY_CALL_END_PENDING = "call_end_pending"
 
         fun isEnabled(context: Context): Boolean =
             context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)

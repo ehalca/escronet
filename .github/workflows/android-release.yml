@@ -39,6 +39,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0   # full history for git log changelog
+          submodules: true # whisper.cpp (apps/mobile/android/app/src/main/cpp/whisper.cpp)
 
       # ── 2. Fingerprint source BEFORE any build work ──────────────────────────
       - name: Compute source fingerprint
@@ -51,6 +52,12 @@ jobs:
                  -type f \( -name "*.ts" -o -name "*.tsx" -o -name "*.kt" -o -name "*.java" -o -name "*.json" \) \
                  2>/dev/null \
                  | sort | xargs sha256sum | sha256sum | awk '{print $1}')
+          # Native audio pipeline: JNI/CMake sources, build.gradle (pins the Whisper
+          # model URL + hash) and the whisper.cpp submodule commit.
+          NATIVE=$( { find apps/mobile/android/app/src/main/cpp -maxdepth 1 -type f | sort | xargs sha256sum; \
+                      sha256sum apps/mobile/android/app/build.gradle; \
+                      git rev-parse HEAD:apps/mobile/android/app/src/main/cpp/whisper.cpp; } | sha256sum | awk '{print $1}')
+          HASH=$(echo "$HASH $NATIVE" | sha256sum | awk '{print $1}')
           echo "value=$HASH" >> $GITHUB_OUTPUT
 
       - name: Restore previous fingerprint

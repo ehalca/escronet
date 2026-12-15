@@ -17,10 +17,10 @@
 | #       | Component                           | Purpose                                                                                                                                                                       |
 | ------- | ----------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | 2.1.1.1 | Call Processor — Background service | Registered to receive incoming call events from the OS. Entry point for all call-related activity.                                                                            |
-| 2.1.1.2 | Call Processor — Analyzer           | Evaluates available signals (contact status, duration, crowd data, classifier output) and assigns a risk level.                                                               |
+| 2.1.1.2 | Call Processor — Analyzer           | Evaluates available signals (contact status, duration, crowd data, in-call transcript analysis via on-device Whisper) and assigns a risk level. Runs in Kotlin.               |
 | 2.1.2   | Guardian service                    | Acts on risk level decisions — fires local notifications and alerts, escalates to the backend when the level reaches HIGHEST. Corresponds to the MOBILE_SUPPORT system actor. |
 | 2.1.3   | UI                                  | App configuration, GUARDIAN setup, protection status, local stats, alert history.                                                                                             |
-| 2.1.4   | Migration service                   | Keeps the on-device blocked-number registry up to date via delta sync with the backend. Also handles ONNX classifier model updates.                                           |
+| 2.1.4   | Migration service                   | Keeps the on-device blocked-number registry up to date via delta sync with the backend. Detection model updates are planned.                                                  |
 
 ---
 

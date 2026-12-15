@@ -90,7 +90,7 @@ See [alerts.md](alerts.md) for the full alert lifecycle. Summary:
 
 `PATCH /api/v1/alerts/:id/status` (`hung`) stops the retry loop and emits `alert_status_changed` via WebSocket to all guardians.
 
-`PATCH /api/v1/alerts/:id/risk` updates `riskLevel`, sends an immediate FCM push to all guardians (outside the retry loop), and emits `alert_risk_changed` via WebSocket.
+`PATCH /api/v1/alerts/:id/risk` raises `riskLevel` (a same-or-lower level is ignored, apart from filling in empty `category` / `score` / `transcriptSnippet`), sends an immediate FCM push to all guardians (outside the retry loop), and emits `alert_risk_changed` via WebSocket.
 
 **Caller number privacy:** Only `callerHash` (SHA-256 of the normalised number) is stored. The raw phone number is never sent to the backend. See [sms-otp-banner.md](sms-otp-banner.md#privacy-decision).
 

@@ -16,6 +16,9 @@ Call answered
     │               └── FCM push → guardian(s)
     │               └── retry loop starts
     │
+    ├── 30s+ every 15s → audio chunk → Whisper → TranscriptAnalyzer (Kotlin)
+    │           └── keyword match → risk_escalated (riskLevel=high), same handling as below
+    │
     ├── OTP SMS during call → risk_escalated (DeviceEventEmitter)
     │           ├── if alert exists → PATCH /api/alerts/:id/risk (riskLevel=highest)
     │           │       └── immediate FCM push + WS event → guardian(s)
@@ -27,6 +30,8 @@ Call answered
                     └── WS event alert_status_changed → guardian(s)
 ```
 
+If `call_ended` can't reach JS (app backgrounded or killed), the alert is closed by a fallback: a native retry loop, then `recoverMissedCallEnd()` on cold start or app foreground, then the backend `expireStaleAlerts()` cron (alerts still `active` after 4h). See [android.md](android.md#delivering-call_ended-to-js).
+
 ---
 
 ## Entity — `alerts` table
@@ -37,7 +42,7 @@ Call answered
 | `user_id`        | uuid         | no       | FK → users                                                  |
 | `caller_hash`    | varchar(128) | no       | SHA-256 of the normalised phone number (raw number never stored) |
 | `risk_level`     | varchar(20)  | no       | Current risk level; mutable — see escalation below         |
-| `score`          | float        | yes      | ONNX classifier confidence (0–1)                           |
+| `score`          | float        | yes      | Detection confidence (0–1); keyword analyzer gives 1.0     |
 | `transcript_snippet` | text     | yes      | Short transcript excerpt for display                       |
 | `category`       | varchar(64)  | yes      | Scam category (FAKE_DELIVERY, SMS_CODE_REQUEST, etc.)      |
 | `call_duration`  | integer      | yes      | Seconds elapsed at the time of alert creation (≈30)        |
@@ -125,14 +130,17 @@ Risk level can be raised at any point during an active call. The current trigger
 
 ### What the backend does on `PATCH /api/alerts/:id/risk`
 
-1. Updates `riskLevel` on the alert row.
+Body: `{ riskLevel, category?, score?, transcriptSnippet? }`.
+
+0. **Levels only go up.** If `riskLevel` is the same as or lower than the stored level, nothing is downgraded and no one is notified. Only empty evidence fields are filled in, and the request returns 204.
+1. Updates `riskLevel`, plus any evidence fields provided, on the alert row.
 2. Loads all `AlertNotification` rows for the alert to get guardian IDs.
 3. Sends an immediate FCM push to every guardian with a registered token (no retry scheduled — the existing retry loop already covers this alert).
 4. Emits `alert_risk_changed` Socket.IO event to each guardian's room (`user:{guardianUserId}`).
 
 ### iOS note
 
-On iOS, SMS interception via broadcast receivers is not available. Risk escalation from OTP detection must come from the transcript classifier (ONNX model) or other on-device signal. The JS layer (`callEventService.ts`) and backend are fully iOS-compatible — only the Kotlin emission needs a Swift equivalent.
+On iOS, SMS interception via broadcast receivers is not available. Risk escalation from OTP detection must come from on-device transcript analysis (Android uses Whisper + `TranscriptAnalyzer` in Kotlin; iOS needs a Swift equivalent) or another on-device signal. The JS layer (`callEventService.ts`) and backend are fully iOS-compatible — only the Kotlin emission needs a Swift equivalent.
 
 ---
 

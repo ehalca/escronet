@@ -316,5 +316,13 @@
       "s9t": "Contact",
       "s9b": "For privacy questions or data deletion requests, contact us at: privacy@escronet.com"
     }
+  },
+  "permissions": {
+    "microphone": {
+      "title": "Microphone permission",
+      "message": "Escronet listens to your side of a suspicious call on this device to detect scam phrases, such as being asked for a code or card number. Audio never leaves your phone.",
+      "allow": "Allow",
+      "deny": "Deny"
+    }
   }
 }

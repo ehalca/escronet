@@ -1,6 +1,7 @@
 import { Injectable, Logger, NotFoundException, OnModuleDestroy } from "@nestjs/common";
+import { Cron, CronExpression } from "@nestjs/schedule";
 import { InjectRepository } from "@nestjs/typeorm";
-import { In, Repository } from "typeorm";
+import { In, LessThan, Repository } from "typeorm";
 import { Alert } from "../../entities/alert.entity";
 import { AlertNotification } from "../../entities/alert-notification.entity";
 import { GuardianRelation } from "../../entities/guardian-relation.entity";
@@ -8,8 +9,10 @@ import { User } from "../../entities/user.entity";
 import { Report } from "../../entities/report.entity";
 import { GuardianEventsGateway } from "../../gateway/guardian-events.gateway";
 import { FirebaseMessagingService } from "../firebase/firebase-messaging.service";
+import { riskLevelRank } from "@escronet/shared";
 import type {
   CreateAlertInput,
+  UpdateAlertRiskInput,
   CreateAlertResponse,
   AlertRecord,
   AlertNotificationRecord,
@@ -20,6 +23,8 @@ import type {
 const INITIAL_RETRY_MS = 30_000;
 const MIN_RETRY_MS = 10_000;
 const RETRY_DECAY = 0.7;
+// Calls longer than this are certainly over — the hang event was just never received.
+const STALE_ALERT_TTL_MS = 4 * 60 * 60 * 1_000; // 4 hours
 
 @Injectable()
 export class AlertsService implements OnModuleDestroy {
@@ -49,6 +54,22 @@ export class AlertsService implements OnModuleDestroy {
     for (const timer of this.retryTimers.values()) clearTimeout(timer);
     this.retryTimers.clear();
     this.alertRetryIndex.clear();
+  }
+
+  // ── Stale alert expiry ──────────────────────────────────────────────────────
+
+  @Cron(CronExpression.EVERY_5_MINUTES)
+  async expireStaleAlerts(): Promise<void> {
+    const cutoff = new Date(Date.now() - STALE_ALERT_TTL_MS);
+    const stale = await this.alertRepo.find({
+      where: { status: "active", detectedAt: LessThan(cutoff) },
+      select: ["id", "userId"],
+    });
+    if (stale.length === 0) return;
+    this.logger.log(`[expireStaleAlerts] closing ${stale.length} alert(s) older than ${cutoff.toISOString()}`);
+    await Promise.allSettled(
+      stale.map((a) => this.updateAlertStatus(a.id, a.userId, "hung")),
+    );
   }
 
   async createAlert(userId: string, input: CreateAlertInput): Promise<CreateAlertResponse> {
@@ -246,12 +267,35 @@ export class AlertsService implements OnModuleDestroy {
 
   // ── Risk update ─────────────────────────────────────────────────────────────
 
-  async updateAlertRisk(alertId: string, userId: string, riskLevel: string): Promise<void> {
+  async updateAlertRisk(alertId: string, userId: string, input: UpdateAlertRiskInput): Promise<void> {
     const alert = await this.alertRepo.findOneBy({ id: alertId, userId });
     if (!alert) throw new NotFoundException("Alert not found");
+    const { riskLevel } = input;
+
+    // Risk only moves up during a call. A same-or-lower level never downgrades the
+    // alert and never re-notifies guardians; it may only fill in evidence fields that
+    // are still empty (e.g. a transcript match arriving after an OTP-SMS escalation).
+    if (riskLevelRank(riskLevel) <= riskLevelRank(alert.riskLevel)) {
+      let filled = false;
+      if (alert.category == null && input.category != null) { alert.category = input.category; filled = true; }
+      if (alert.score == null && input.score != null) { alert.score = input.score; filled = true; }
+      if (alert.transcriptSnippet == null && input.transcriptSnippet != null) {
+        alert.transcriptSnippet = input.transcriptSnippet;
+        filled = true;
+      }
+      if (filled) await this.alertRepo.save(alert);
+      this.logger.log(
+        `[updateAlertRisk] alertId=${alertId} ignored ${riskLevel} (current=${alert.riskLevel})${filled ? ", evidence filled" : ""}`,
+      );
+      return;
+    }
+
     alert.riskLevel = riskLevel as Alert["riskLevel"];
+    if (input.category != null) alert.category = input.category;
+    if (input.score != null) alert.score = input.score;
+    if (input.transcriptSnippet != null) alert.transcriptSnippet = input.transcriptSnippet;
     await this.alertRepo.save(alert);
-    this.logger.log(`[updateAlertRisk] alertId=${alertId} riskLevel=${riskLevel}`);
+    this.logger.log(`[updateAlertRisk] alertId=${alertId} riskLevel=${riskLevel} category=${alert.category ?? "-"}`);
 
     const notifications = await this.notificationRepo.findBy({ alertId });
     if (notifications.length === 0) return;

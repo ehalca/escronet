@@ -2,6 +2,24 @@
 
 The Analyzer is the second layer of the Call Processor (2.1.1.2). It receives handoff from the Background service when the initial risk level is LOW, LOWER, MEDIUM, or HIGH, and progressively evaluates the call's audio content to refine the risk level.
 
+This document is the target design. For how it's implemented on Android today, including recording, Whisper, and the keyword analyzer, see [android.md](android.md#audio-analysis-pipeline).
+
+## Current implementation (Android)
+
+| Spec | Implemented as |
+|---|---|
+| Runs in | `CallDetectionForegroundService` (Kotlin). No JS involvement, so it works while the app is backgrounded |
+| `CALL_TRIGGER_LIMIT_SECONDS` | `GUARDIAN_THRESHOLD_SECONDS = 30` |
+| `PARAMETRIZED_CHUNK_LENGTH` | `CHUNK_DURATION_SECONDS = 15` |
+| Audio captured | **User's side only.** Android doesn't expose the caller's audio to third-party apps |
+| Transcribe | whisper.cpp `ggml-tiny` (multilingual) via JNI, language `auto` |
+| Classify | `TranscriptAnalyzer`: keyword/regex match (EN/RO/RU), not an ML model. Any match gives `riskLevel = high`, `score = 1.0` |
+| Emit | `risk_escalated` event to JS only on a match. Non-matching chunks emit nothing |
+| Stop | After the first HIGH match (once per call) or when the call ends. The SMS monitor keeps running so OTP can still escalate to HIGHEST |
+| Language detection / `LANG_UNSUPPORTED` | Not reported |
+
+The ONNX transcript classifier described in earlier versions of this doc is not implemented. The JS `ClassifierModule` / `DetectionPipeline` was removed.
+
 ---
 
 ## Input
@@ -102,6 +120,7 @@ The Analyzer detects language automatically before transcription. Supported lang
 |---|---|
 | Romanian | `ro` |
 | Russian | `ru` |
+| English | `en` |
 
 If the detected language is outside the supported set, the Analyzer continues with best-effort transcription and flags the result as `LANG_UNSUPPORTED`. This does not stop the loop.
 
@@ -111,17 +130,20 @@ Additional languages are added here as support is confirmed.
 
 ## Scam categories
 
-The classifier identifies known scam patterns in the transcript. Categories are non-exhaustive — this list grows as new patterns are confirmed.
+The classifier identifies known scam patterns in the transcript. Categories are non-exhaustive — this list grows as new patterns are confirmed. The *Implemented* column shows which categories `TranscriptAnalyzer` detects today.
 
-| Category | Description |
-|---|---|
-| `FAKE_DELIVERY` | Caller impersonates a courier or delivery service to extract personal or payment details |
-| `FAKE_CREDIT` | Caller impersonates a bank or lender offering fake loans, credits, or financial products |
-| `FAKE_TICKET` | Caller claims the USER has won a prize, lottery, or voucher requiring action to claim |
-| `SMS_CODE_REQUEST` | Caller socially engineers the USER into reading out an OTP or SMS verification code |
-| `UNKNOWN_SCAM` | Classifier indicates scam with high confidence but no specific category matched |
+| Category | Description | Implemented |
+|---|---|---|
+| `FAKE_DELIVERY` | Caller impersonates a courier or delivery service to extract personal or payment details | ✅ |
+| `FAKE_CREDIT` | Caller impersonates a bank or lender offering fake loans, credits, or financial products | — |
+| `FAKE_TICKET` | Caller claims the USER has won a prize, lottery, or voucher requiring action to claim | ✅ |
+| `SMS_CODE_REQUEST` | Caller socially engineers the USER into reading out an OTP or SMS verification code | ✅ |
+| `CREDENTIAL_REQUEST` | Caller asks for a password, PIN, or login credentials | ✅ |
+| `BANK_IMPERSONATION` | Caller asks for card number, CVV, IBAN, or a money transfer | ✅ |
+| `TECH_SUPPORT` | Caller asks for remote access (AnyDesk, TeamViewer, screen sharing) | ✅ |
+| `UNKNOWN_SCAM` | Classifier indicates scam with high confidence but no specific category matched | — (needs an ML classifier) |
 
-A call may trigger multiple categories across chunks. All matched categories are included in the output.
+A call may trigger multiple categories across chunks. All matched categories are included in the output. *(Current implementation: first matching category per chunk only.)*
 
 ---
 

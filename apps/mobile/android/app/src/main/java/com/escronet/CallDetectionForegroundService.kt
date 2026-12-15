@@ -30,11 +30,16 @@ import android.view.Gravity
 import android.view.WindowManager
 import android.widget.LinearLayout
 import android.widget.TextView
+import android.Manifest
+import android.content.pm.PackageManager
+import android.content.pm.ServiceInfo
 import androidx.core.app.NotificationCompat
 import com.facebook.react.ReactApplication
 import com.facebook.react.bridge.Arguments
 import com.facebook.react.bridge.WritableMap
 import com.facebook.react.modules.core.DeviceEventManagerModule
+import java.io.File
+import java.util.concurrent.atomic.AtomicBoolean
 import java.security.MessageDigest
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -52,6 +57,44 @@ class CallDetectionForegroundService : Service() {
     private var isMonitoringCall = false
     private var callStartedAt: String? = null
     private var smsReceiver: BroadcastReceiver? = null
+    private var debugReceiver: BroadcastReceiver? = null
+
+    // Retry state for the call_ended event — the React context may be null when the
+    // call ends (app backgrounded). We keep retrying on the main thread until the
+    // context is available or until MAX_CALL_END_RETRIES is exhausted.
+    private var callEndedPending = false
+    private var callEndedRetryCount = 0
+    private val callEndedRetry: Runnable = object : Runnable {
+        override fun run() {
+            if (!callEndedPending) return
+            callEndedRetryCount++
+            if (callEndedRetryCount > MAX_CALL_END_RETRIES) {
+                callEndedPending = false
+                Log.w(TAG, "call_ended retry exhausted after $MAX_CALL_END_RETRIES attempts")
+                return
+            }
+            if (emitEvent(EVENT_CALL_ENDED, null)) {
+                Log.d(TAG, "call_ended emitted on retry attempt $callEndedRetryCount")
+                callEndedPending = false
+                callEndedRetryCount = 0
+            } else {
+                handler.postDelayed(this, CALL_END_RETRY_MS)
+            }
+        }
+    }
+
+    // Audio analysis loop
+    private var audioAnalysisThread: Thread? = null
+    @Volatile private var audioAnalysisRunning = false
+    // Set by the first transcript match of a call; later matches are ignored so the
+    // alert is escalated (and guardians notified) once. Reset when a new call starts.
+    private val transcriptEscalated = AtomicBoolean(false)
+
+    // Entry-point recording state — shared between the call loop and debug commands
+    private var activeRecorder: AudioChunkRecorder? = null
+    private var recordingThread: Thread? = null
+    @Volatile private var isRecording = false
+    private var debugLastWavPath: String? = null
 
     // System-level overlay shown over any foreground app
     private var overlayView: android.view.View? = null
@@ -74,8 +117,34 @@ class CallDetectionForegroundService : Service() {
     override fun onCreate() {
         super.onCreate()
         createChannels()
-        startForeground(FOREGROUND_NOTIF_ID, buildIdleNotification())
+        // Start with specialUse only. The microphone type is added in startAudioAnalysis()
+        // right before AudioRecord is opened, after RECORD_AUDIO has been granted at runtime.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            startForeground(FOREGROUND_NOTIF_ID, buildIdleNotification(), ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
+        } else {
+            startForeground(FOREGROUND_NOTIF_ID, buildIdleNotification())
+        }
         registerListener()
+        if (BuildConfig.DEBUG) registerDebugReceiver()
+        recoverStalledMonitoring()
+    }
+
+    // If the service was killed while monitoring a call, the call_monitoring_active flag
+    // is still set in SharedPreferences but the call has long since ended. Detect this on
+    // restart: if TelephonyManager is IDLE but the flag says we were monitoring, write the
+    // pending-end flag so JS picks it up on next foreground.
+    private fun recoverStalledMonitoring() {
+        val prefs = getSharedPreferences(AnalyzerControlModule.PREFS_NAME, Context.MODE_PRIVATE)
+        if (!prefs.getBoolean(AnalyzerControlModule.KEY_CALL_MONITORING, false)) return
+        val tm = getSystemService(Context.TELEPHONY_SERVICE) as TelephonyManager
+        @Suppress("DEPRECATION")
+        if (tm.callState == TelephonyManager.CALL_STATE_IDLE) {
+            Log.d(TAG, "recoverStalledMonitoring: call ended while service was down — setting pending flag")
+            prefs.edit()
+                .remove(AnalyzerControlModule.KEY_CALL_MONITORING)
+                .putBoolean(AnalyzerControlModule.KEY_CALL_END_PENDING, true)
+                .apply()
+        }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int = START_STICKY
@@ -83,7 +152,10 @@ class CallDetectionForegroundService : Service() {
     override fun onDestroy() {
         super.onDestroy()
         cancelAlert()
+        handler.removeCallbacks(callEndedRetry)
+        callEndedPending = false
         unregisterSmsReceiver()
+        if (BuildConfig.DEBUG) unregisterDebugReceiver()
         hideOtpOverlay()
         unregisterListener()
     }
@@ -115,7 +187,14 @@ class CallDetectionForegroundService : Service() {
         if (contactName == null) {
             isMonitoringCall = true
             callStartedAt = nowIso()
+            transcriptEscalated.set(false)
             registerSmsReceiver()
+            // Persist monitoring state so recoverStalledMonitoring() can detect a missed end.
+            getSharedPreferences(AnalyzerControlModule.PREFS_NAME, Context.MODE_PRIVATE)
+                .edit()
+                .putBoolean(AnalyzerControlModule.KEY_CALL_MONITORING, true)
+                .remove(AnalyzerControlModule.KEY_CALL_END_PENDING)
+                .apply()
 
             alertRunnable = Runnable { postAlert(number) }
             handler.postDelayed(alertRunnable!!, ALERT_DELAY_MS)
@@ -131,8 +210,24 @@ class CallDetectionForegroundService : Service() {
             isMonitoringCall = false
             callStartedAt = null
             unregisterSmsReceiver()
+            stopAudioAnalysis()
             hideOtpOverlay()
-            emitEvent(EVENT_CALL_ENDED, null)
+            // Write the pending-end flag to SharedPreferences synchronously so JS can
+            // consume it on next foreground even if the React context is unavailable now.
+            getSharedPreferences(AnalyzerControlModule.PREFS_NAME, Context.MODE_PRIVATE)
+                .edit()
+                .remove(AnalyzerControlModule.KEY_CALL_MONITORING)
+                .putBoolean(AnalyzerControlModule.KEY_CALL_END_PENDING, true)
+                .apply()
+            // Emit immediately — works whenever the React context is available.
+            // Only if that fails (context null, app backgrounded) start the retry loop;
+            // otherwise JS would receive call_ended twice.
+            handler.removeCallbacks(callEndedRetry)
+            callEndedRetryCount = 0
+            callEndedPending = !emitEvent(EVENT_CALL_ENDED, null)
+            if (callEndedPending) {
+                handler.postDelayed(callEndedRetry, CALL_END_RETRY_MS)
+            }
         }
         cancelAlert()
         pendingNumber = null
@@ -168,6 +263,169 @@ class CallDetectionForegroundService : Service() {
             putString("callStartedAt", callStartedAt ?: nowIso())
         }
         emitEvent(EVENT_CALL_THRESHOLD, params)
+        startAudioAnalysis(phoneNumber)
+    }
+
+    // ── Audio recording / transcription entry points ───────────────────────────
+    //
+    // These three methods are the single source of truth for the audio pipeline.
+    // They are called by both the normal call loop (startAudioAnalysis) and the
+    // debug broadcast commands so the emulator test flow uses identical code paths.
+
+    /** Starts capturing audio from the mic into a new WAV in the background. Non-blocking. */
+    private fun startRecording(chunkIndex: Int) {
+        if (isRecording) {
+            Log.w(TAG, "startRecording: already recording — ignoring")
+            return
+        }
+        // Without RECORD_AUDIO, starting the FGS with the microphone type throws a
+        // SecurityException on Android 14+, so check before touching anything.
+        if (!hasRecordAudioPermission()) {
+            Log.w(TAG, "startRecording: RECORD_AUDIO not granted — skipping")
+            return
+        }
+        isRecording = true
+
+        // Upgrade FGS type to include microphone before opening AudioRecord.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            startForeground(
+                FOREGROUND_NOTIF_ID,
+                buildMonitorNotification(null),
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE or ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
+            )
+        }
+
+        val recorder = AudioChunkRecorder(cacheDir, applicationContext)
+        activeRecorder = recorder
+        recordingThread = Thread {
+            recorder.record(MAX_SINGLE_RECORDING_SECONDS, chunkIndex)
+            isRecording = false
+        }.also { it.name = "escronet-recording-$chunkIndex"; it.isDaemon = true; it.start() }
+    }
+
+    /**
+     * Signals the active recording to stop, waits for the WAV to be flushed, then
+     * returns the path. Returns null if no recording was active or if it failed.
+     */
+    private fun stopRecording(): String? {
+        activeRecorder?.stop()
+        recordingThread?.join(5_000)
+        isRecording = false
+        val path = activeRecorder?.lastWavPath
+        activeRecorder = null
+        recordingThread = null
+        return path
+    }
+
+    /** Transcribes the WAV at [wavPath] with Whisper and runs keyword detection. Non-blocking. */
+    private fun transcribeAndAnalyze(wavPath: String, chunkIndex: Int) {
+        Thread {
+            if (!WhisperTranscriber.init(applicationContext)) {
+                Log.e(TAG, "transcribeAndAnalyze: Whisper init failed for chunk $chunkIndex")
+                return@Thread
+            }
+            val transcript = WhisperTranscriber.transcribe(wavPath)
+            File(wavPath).delete()
+            if (transcript.isNotBlank()) {
+                Log.i(TAG, "Transcript chunk $chunkIndex: \"$transcript\"")
+                analyzeTranscript(transcript, chunkIndex)
+            } else {
+                Log.d(TAG, "Transcript chunk $chunkIndex: (empty)")
+            }
+        }.also { it.name = "escronet-transcribe-$chunkIndex"; it.isDaemon = true; it.start() }
+    }
+
+    // ── Audio analysis loop ─────────────────────────────────────────────────────
+
+    private fun hasRecordAudioPermission(): Boolean =
+        checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+
+    private fun startAudioAnalysis(@Suppress("UNUSED_PARAMETER") phoneNumber: String) {
+        if (audioAnalysisRunning) return
+        if (!hasRecordAudioPermission()) {
+            Log.w(TAG, "RECORD_AUDIO not granted — audio analysis disabled for this call")
+            return
+        }
+        audioAnalysisRunning = true
+
+        audioAnalysisThread = Thread {
+            Log.d(TAG, "Audio analysis loop started")
+
+            if (!WhisperTranscriber.init(applicationContext)) {
+                Log.e(TAG, "Whisper init failed — audio analysis disabled for this call")
+                audioAnalysisRunning = false
+                return@Thread
+            }
+
+            var chunkIndex = 0
+            while (audioAnalysisRunning && isMonitoringCall) {
+                startRecording(chunkIndex)
+
+                // Wait up to CHUNK_DURATION_SECONDS, bailing early if the call ends.
+                val deadline = System.currentTimeMillis() + CHUNK_DURATION_SECONDS * 1_000L
+                while (audioAnalysisRunning && isMonitoringCall && System.currentTimeMillis() < deadline) {
+                    Thread.sleep(200)
+                }
+
+                val wavPath = stopRecording()
+                if (wavPath != null) {
+                    transcribeAndAnalyze(wavPath, chunkIndex)
+                } else {
+                    Log.e(TAG, "Recording failed for chunk $chunkIndex — skipping")
+                }
+                chunkIndex++
+            }
+
+            Log.d(TAG, "Audio analysis loop stopped after $chunkIndex chunk(s)")
+            audioAnalysisRunning = false
+        }.also {
+            it.name = "escronet-audio-analysis"
+            it.isDaemon = true
+            it.start()
+        }
+    }
+
+    private fun stopAudioAnalysis() {
+        audioAnalysisRunning = false
+        stopRecording()
+        audioAnalysisThread?.interrupt()
+        audioAnalysisThread = null
+    }
+
+    // ── Transcript keyword analysis (called by audio loop once Whisper is integrated) ──
+
+    /**
+     * Runs keyword detection on a Whisper transcript and, if a scam phrase is found,
+     * escalates risk to HIGH and emits [EVENT_RISK_ESCALATED].
+     *
+     * Call this from the audio recording coroutine / thread inside the foreground service.
+     * Never call it from JS — the whole point is that it runs without a React context.
+     */
+    internal fun analyzeTranscript(transcript: String, chunkIndex: Int) {
+        val result = TranscriptAnalyzer.analyze(transcript)
+        Log.d(TAG, "analyzeTranscript chunk=$chunkIndex isScam=${result.isScam} category=${result.category} keyword=${result.matchedKeyword}")
+        if (!result.isScam) return
+
+        // Escalate once per call. Debug injections (DEBUG_CHUNK_INDEX) always emit.
+        if (chunkIndex != DEBUG_CHUNK_INDEX && !transcriptEscalated.compareAndSet(false, true)) {
+            Log.d(TAG, "analyzeTranscript chunk=$chunkIndex: already escalated this call — not re-emitting")
+            return
+        }
+        // HIGH reached: stop recording further chunks (Analyzer stop condition). The SMS
+        // OTP monitor keeps running because it can still escalate to HIGHEST.
+        if (chunkIndex != DEBUG_CHUNK_INDEX) audioAnalysisRunning = false
+
+        val params = Arguments.createMap().apply {
+            putString("riskLevel", "high")
+            putString("callerHash", hashPhoneNumber(pendingNumber ?: ""))
+            putString("callStartedAt", callStartedAt ?: nowIso())
+            putString("detectedAt", nowIso())
+            putString("category", result.category)
+            putDouble("score", result.score.toDouble())
+            putString("transcriptSnippet", transcript.take(200))
+            putInt("chunkIndex", chunkIndex)
+        }
+        emitEvent(EVENT_RISK_ESCALATED, params)
     }
 
     // ── SMS OTP detection ───────────────────────────────────────────────────────
@@ -360,16 +618,100 @@ class CallDetectionForegroundService : Service() {
         overlayView?.alpha = 1f
     }
 
+    // ── Debug helpers (debug builds only) ─────────────────────────────────────
+
+    private fun registerDebugReceiver() {
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(context: Context, intent: Intent) {
+                when (intent.action) {
+                    DEBUG_ACTION_ANALYZE -> {
+                        // Inject a transcript directly — skips audio recording and Whisper.
+                        // adb shell am broadcast -a com.escronet.DEBUG_ANALYZE \
+                        //   --es transcript "please give me your OTP code" -p com.escronet
+                        val transcript = intent.getStringExtra("transcript") ?: return
+                        Log.d(TAG, "DEBUG_ANALYZE: transcript=\"$transcript\"")
+                        analyzeTranscript(transcript, DEBUG_CHUNK_INDEX)
+                    }
+                    DEBUG_ACTION_SIMULATE_CALL -> {
+                        // Pretend a call just passed the guardian threshold so the audio
+                        // loop starts immediately — no need to wait 30 s.
+                        // adb shell am broadcast -a com.escronet.DEBUG_SIMULATE_CALL -p com.escronet
+                        Log.d(TAG, "DEBUG_SIMULATE_CALL: starting audio analysis now")
+                        if (!isMonitoringCall) {
+                            isMonitoringCall = true
+                            callStartedAt = nowIso()
+                            transcriptEscalated.set(false)
+                        }
+                        emitGuardianThreshold(pendingNumber ?: "debug-number")
+                    }
+                    DEBUG_ACTION_START_RECORDING -> {
+                        // Step 1 of the manual test flow: open the mic and start capturing.
+                        // adb shell am broadcast -a com.escronet.DEBUG_START_RECORDING -p com.escronet
+                        val chunkIndex = intent.getIntExtra("chunkIndex", 0)
+                        Log.i(TAG, "DEBUG_START_RECORDING: mic open, speak now (chunk $chunkIndex)...")
+                        startRecording(chunkIndex)
+                    }
+                    DEBUG_ACTION_STOP_RECORDING -> {
+                        // Step 2: stop the mic and save the WAV.
+                        // adb shell am broadcast -a com.escronet.DEBUG_STOP_RECORDING -p com.escronet
+                        Log.i(TAG, "DEBUG_STOP_RECORDING: stopping recording...")
+                        Thread {
+                            val path = stopRecording()
+                            debugLastWavPath = path
+                            Log.i(TAG, "DEBUG_STOP_RECORDING: WAV saved at ${path ?: "(failed)"}")
+                        }.also { it.name = "debug-stop-recording"; it.isDaemon = true; it.start() }
+                    }
+                    DEBUG_ACTION_TRANSCRIBE -> {
+                        // Step 3: run Whisper on the last saved WAV and log the transcript.
+                        // adb shell am broadcast -a com.escronet.DEBUG_TRANSCRIBE -p com.escronet
+                        val path = debugLastWavPath
+                        if (path == null) {
+                            Log.e(TAG, "DEBUG_TRANSCRIBE: no WAV available — run DEBUG_STOP_RECORDING first")
+                            return
+                        }
+                        Log.i(TAG, "DEBUG_TRANSCRIBE: transcribing $path...")
+                        transcribeAndAnalyze(path, 0)
+                    }
+                }
+            }
+        }
+        debugReceiver = receiver
+        val filter = IntentFilter().apply {
+            addAction(DEBUG_ACTION_ANALYZE)
+            addAction(DEBUG_ACTION_SIMULATE_CALL)
+            addAction(DEBUG_ACTION_START_RECORDING)
+            addAction(DEBUG_ACTION_STOP_RECORDING)
+            addAction(DEBUG_ACTION_TRANSCRIBE)
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            registerReceiver(receiver, filter, RECEIVER_EXPORTED)
+        } else {
+            @Suppress("UnspecifiedRegisterReceiverFlag")
+            registerReceiver(receiver, filter)
+        }
+        Log.d(TAG, "Debug broadcast receiver registered")
+    }
+
+    private fun unregisterDebugReceiver() {
+        debugReceiver?.let {
+            try { unregisterReceiver(it) } catch (_: Exception) {}
+            debugReceiver = null
+        }
+    }
+
     // ── shared event emission ───────────────────────────────────────────────────
 
-    private fun emitEvent(name: String, params: WritableMap?) {
+    /** Returns true if a React context was available and the event was handed to JS. */
+    private fun emitEvent(name: String, params: WritableMap?): Boolean {
         val reactContext = (applicationContext as? ReactApplication)
             ?.reactNativeHost
             ?.reactInstanceManager
-            ?.currentReactContext ?: return
-        reactContext
+            ?.currentReactContext ?: return false
+        val emitter = reactContext
             .getJSModule(DeviceEventManagerModule.RCTDeviceEventEmitter::class.java)
-            ?.emit(name, params)
+            ?: return false
+        emitter.emit(name, params)
+        return true
     }
 
     // ── helpers ─────────────────────────────────────────────────────────────────
@@ -445,5 +787,17 @@ class CallDetectionForegroundService : Service() {
         const val EVENT_SMS_OTP = "sms_otp_during_call"
         const val EVENT_RISK_ESCALATED = "risk_escalated"
         const val EVENT_CALL_ENDED = "call_ended"
+        const val CHUNK_DURATION_SECONDS = 15
+        const val DEBUG_CHUNK_INDEX = -99      // chunkIndex used by DEBUG_ANALYZE injections
+        const val MAX_SINGLE_RECORDING_SECONDS = 120  // cap for open-ended debug recording (2 min)
+        const val CALL_END_RETRY_MS = 2_000L   // retry interval when React context is unavailable
+        const val MAX_CALL_END_RETRIES = 90     // give up after ~3 minutes
+        const val DEBUG_ACTION_ANALYZE = "com.escronet.DEBUG_ANALYZE"
+        const val DEBUG_ACTION_SIMULATE_CALL = "com.escronet.DEBUG_SIMULATE_CALL"
+        // Step-by-step debug commands for emulator testing:
+        //   DEBUG_START_RECORDING → speak → DEBUG_STOP_RECORDING → DEBUG_TRANSCRIBE
+        const val DEBUG_ACTION_START_RECORDING = "com.escronet.DEBUG_START_RECORDING"
+        const val DEBUG_ACTION_STOP_RECORDING = "com.escronet.DEBUG_STOP_RECORDING"
+        const val DEBUG_ACTION_TRANSCRIBE = "com.escronet.DEBUG_TRANSCRIBE"
     }
 }

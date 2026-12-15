@@ -23,7 +23,7 @@ Manages the platform: unblocks phone numbers, promotes/demotes MODERATOR account
 ## System actors
 
 ### CALL_ANALYZER
-Evaluates incoming call data and assigns a risk level (NONE → HIGHEST). Combines signals from contact status, call duration, crowd data, and classifier output. Runs on the mobile device. See [risk-levels.md](risk-levels.md) for the full signal-to-level mapping.
+Evaluates incoming call data and assigns a risk level (NONE → HIGHEST). Combines signals from contact status, call duration, crowd data, and on-device transcript analysis. Runs on the mobile device. See [risk-levels.md](risk-levels.md) for the full signal-to-level mapping.
 
 ### MOBILE_SUPPORT
 Acts on risk level decisions on the device. Responsibilities:

@@ -316,5 +316,13 @@
       "s9t": "Contact",
       "s9b": "Pentru întrebări despre confidențialitate sau solicitări de ștergere a datelor, contactează-ne la: privacy@escronet.com"
     }
+  },
+  "permissions": {
+    "microphone": {
+      "title": "Permisiune microfon",
+      "message": "Escronet ascultă partea ta a unui apel suspect, pe acest dispozitiv, pentru a detecta fraze de fraudă, de exemplu când ți se cere un cod sau numărul cardului. Sunetul nu părăsește niciodată telefonul.",
+      "allow": "Permite",
+      "deny": "Refuză"
+    }
   }
 }

@@ -1,4 +1,4 @@
-export { RiskLevel } from "./enums/risk-level.enum";
+export { RiskLevel, RISK_LEVEL_ORDER, riskLevelRank } from "./enums/risk-level.enum";
 export { ScamType } from "./enums/scam-type.enum";
 export {
   RegisterDeviceInputSchema,
