@@ -9,7 +9,7 @@ import { InjectDataSource, InjectRepository } from "@nestjs/typeorm";
 import { Client } from "pg";
 import { DataSource, Repository } from "typeorm";
 import type { PostgresConnectionOptions } from "typeorm/driver/postgres/PostgresConnectionOptions";
-import { analyzeTranscript, maskedSnippet, RiskLevel } from "@escronet/shared";
+import { analyzeTranscript, RiskLevel } from "@escronet/shared";
 import { Alert } from "../../entities/alert.entity";
 import { TranscriptionSession } from "../../entities/transcription-session.entity";
 import { AlertsService } from "../alerts/alerts.service";
@@ -173,7 +173,7 @@ export class TranscriptionResultsService
       await this.escalate(job.session_id, {
         category: result.category,
         score: result.score,
-        snippet: maskedSnippet(text),
+        snippet: result.excerpt,
       });
     } catch (err) {
       this.logger.error(`[processJob] job=${jobId} failed: ${String(err)}`);

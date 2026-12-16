@@ -10,11 +10,12 @@
 | Shared Zod schemas and interfaces (`transcription.schema.ts`) | ✅ |
 | Transcription worker (`apps/transcriber/`), Compose service behind the `transcriber` profile, CI image | ✅ tested on the GT 1030 against a scratch database |
 | Backend `TranscriptionModule`: endpoints, admission control, `transcription_done` listener, analyzer, reaper | ✅ tested end to end locally (CPU worker, AAC chunks) |
-| Shared analyzer patterns (`scam-patterns.json`, `analyzeTranscript`), parity check with Kotlin | ✅ backend side. Kotlin still has its own copy and doesn't load the JSON yet |
+| Shared analyzer patterns (`scam-patterns.json`, `analyzeTranscript`), shared fixtures | ✅ one source: the backend imports it, Gradle bundles it into the APK and `TranscriptAnalyzer.kt` loads it. Fixtures checked in Node and, in debug builds, on the device (16/16 on the emulator) |
 | Phone: AAC encoder, upload/poll client, on-device fallback, `callSessionId` on the alert, native settings bridge | ✅ tested on the emulator with an emulated call (`adb emu gsm`), fed WAV samples, local backend and CPU worker |
 | Phone: settings switch, consent screen, first-launch prompt (en/ro/ru) | ✅ tested on the emulator against the local backend. ro/ru wording needs a native speaker's review |
-| Phone: tier benchmark (`DevicePerformanceModule`) | ⏳ until it exists the tier is unknown: the switch is shown on every Android phone and the prompt never appears |
-| Legal: see [legal-server-transcription.md](legal-server-transcription.md) | ⏳ release blocker |
+| Phone: tier benchmark (`DevicePerformance` / `DevicePerformanceModule`), tier mirrored to the UI and reported to the backend | ✅ tested on the emulator (RTF 0.33 → medium; skips during a call and in battery saver). Thresholds still need calibrating on real phones |
+| Privacy page, Terms of Use, corrected copy, consent text v2 (en/ro/ru) | ✅ except native-speaker legal review. Controller: Eugen Halca (private individual); server: Republic of Moldova |
+| Legal: see [legal-server-transcription.md](legal-server-transcription.md) | ⏳ release blocker (DPIA, controller entity, hosting, Play policy). Russia: not published there |
 
 ## Summary
 
@@ -63,7 +64,10 @@ The samples are synthetic: TTS voices degraded to narrowband call audio. Real ca
 
 Hardware specs (RAM, core count, SoC) predict Whisper speed poorly; thermal throttling and big.LITTLE scheduling dominate. Instead, the app **measures** the speed directly:
 
-1. On first launch, after permissions are granted, `DevicePerformanceModule` (Kotlin) transcribes a bundled 5 s Russian clip (`assets/bench/ru_5s.wav`, ~160 KB) twice with the on-device model. It runs on the transcription executor, in the background.
+1. About 5 s after app startup, `DevicePerformance` (Kotlin) transcribes a bundled 15 s clip (`assets/bench/jfk_15s.wav`, 469 KB) twice with the on-device model, on its own background thread.
+   - **15 s, not 5 s.** whisper.cpp always encodes a full 30 s window, so a short clip mostly measures the fixed encoder cost and overstates the RTF. A clip the length of a real chunk measures what matters: can the phone finish a chunk before the next one arrives?
+   - **The clip** is whisper.cpp's public-domain JFK sample (11 s of English speech), padded with silence to 15 s. A Russian clip would be closer to real calls (Russian decodes into more tokens), but we have no Russian recording we can freely ship. Real Russian calls run somewhat slower than this measure; keep that in mind when tuning the thresholds.
+   - **Not measured** (tried again at the next launch) while a call is ringing or active, or in battery saver, which caps the CPU. A call that starts between the two runs stops the benchmark.
 2. It takes the **slower** of the two runs and computes **RTF = transcription time ÷ audio duration**.
 3. It classifies the device:
 
@@ -73,15 +77,17 @@ Hardware specs (RAM, core count, SoC) predict Whisper speed poorly; thermal thro
 | Medium | 0.30 – 0.80 | Keeps up, but with little margin; results lag on long calls |
 | Low | > 0.80 | Can't keep up; the queue grows during the call |
 
-For reference, the Redmi Note 5 measured RTF ≈ 1.1–3.6, which is Low. These thresholds are starting values, to be tuned with beta telemetry.
+For reference, the Redmi Note 5 measured RTF ≈ 1.1–3.6, which is Low; the Pixel 7 emulator on a desktop CPU measures 0.33 (Medium). These thresholds are starting values, to be tuned with beta telemetry.
 
-**Provisional tier.** The benchmark takes ~1–10 s, so the app sets a provisional tier from `ActivityManager.isLowRamDevice()` / total RAM < 3 GB (→ Low) until the result arrives. The popup waits for the measured tier.
+**Before the first result.** The benchmark takes from a few seconds to about a minute on a slow phone. Until it finishes, the tier is unknown: the Settings switch is shown (as for Medium/Low) and the popup waits. The popup appears as soon as a Low result is stored, even in the same session. There is no provisional tier from RAM size; it would only matter for those first seconds.
 
-**Stored values.** SharedPreferences `escronet_perf`: `tier`, `rtf`, `modelId`, `measuredAt`. They are exposed to JS through `PhoneStateModule.getDevicePerformance()`.
+**Stored values.** SharedPreferences `escronet_perf`: `tier`, `rtf`, `modelId`, `measuredAt`. JS reads them through the `DevicePerformance` native module (`getDevicePerformance()`, `runBenchmark(force)`). `services/devicePerformanceService.ts` mirrors the tier into the MMKV `perf` store, so the UI can read it synchronously and re-render when it changes (`useDeviceTier()`).
+
+**Sharing the model.** whisper.cpp keeps one global context, so `WhisperTranscriber` is synchronized. A call chunk that arrives during a benchmark run waits for that run to finish (at most ~1 min on the slowest phones, well within the 30 s threshold + first 15 s chunk). If the benchmark loaded the model itself, it frees it afterwards, unless a call has started.
 
 **Re-measuring.** Re-run the benchmark when `modelId` changes (a new model ships) or after 30 days. If a re-run moves a device from Low/Medium to High while the option is enabled, keep the option on and visible. Never silently turn off a choice the user made.
 
-The tier is also reported to the backend (`users.device_tier`, `users.device_rtf`) for capacity planning. This is optional.
+The tier is also reported to the backend (`PUT /account/device-performance` → `users.device_tier`, `users.device_rtf`) for capacity planning, only when tier, RTF (2 decimals) or model change. A failed report is retried at the next launch.
 
 ### Behaviour per tier
 
@@ -257,9 +263,10 @@ On success, the worker runs `UPDATE … SET status='transcribed', transcript=$t,
 
 ### Shared analyzer patterns
 
-The scam regexes are in **`packages/shared/src/analyzer/scam-patterns.json`** (generated from `TranscriptAnalyzer.kt`). The backend uses them through `analyzeTranscript()` in `scam-analyzer.ts`.
-- `node packages/shared/scripts/check-scam-patterns.mjs` checks that the JSON still matches the Kotlin file and runs 16 fixture transcripts through the JS analyzer.
-- Still to do: Gradle copies the JSON into the APK's `assets/` and `TranscriptAnalyzer.kt` loads it at startup, so there is one source of truth.
+The scam regexes are in **`packages/shared/src/analyzer/scam-patterns.json`**, the single source for both analyzers:
+- **Backend:** `analyzeTranscript()` in `scam-analyzer.ts` imports it.
+- **Android:** the Gradle task `copyScamPatterns` copies it into generated assets before every build (the build fails if it is missing or broken), and `TranscriptAnalyzer.init()` loads it when the call service starts. Pattern changes reach phones with the next app release; there is no over-the-air update.
+- **Fixtures:** `scam-patterns.fixtures.json` lists transcripts with the expected category (or none). `node packages/shared/scripts/check-scam-patterns.mjs` runs them through the JS analyzer (and fails if `TranscriptAnalyzer.kt` gets inline patterns again). Debug builds bundle the same file and run it through Android's regex engine at startup (logcat tag `TranscriptAnalyzer`).
 
 Android's regex engine is ICU-based, so `\b` and `\w` match Cyrillic and Romanian letters there. In JS they stay ASCII-only **even with the `u` flag**, so a pattern like `\bкод\b` would never match. `compileIcuPattern()` rewrites `\w` to `[\p{L}\p{N}_]` and `\b` to lookarounds before compiling with `iu`. Patterns compile on first use, so importing `@escronet/shared` in the mobile bundle costs nothing.
 
@@ -318,7 +325,7 @@ These are REST endpoints, like the rest of the backend (see [backend.md](backend
 ## Mobile changes
 
 **Kotlin**
-- `DevicePerformanceModule`: the benchmark and the tier, with results in `escronet_perf` prefs.
+- ✅ `DevicePerformance` (benchmark, tiering, `escronet_perf` prefs) and `DevicePerformanceModule` (JS bridge, registered in `PhoneStatePackage`). Clip: `assets/bench/jfk_15s.wav`. `WhisperTranscriber` is now synchronized and has a `MODEL_ID`; changing the bundled model means changing `MODEL_ID`, which triggers a re-measure.
 - ✅ `ServerTranscriptionClient`: `HttpURLConnection` (no new dependency) for session open/end, chunk upload (3 s connect, 5 s read timeout) and the 3 s poll. The Firebase ID token comes from the native `FirebaseAuth`; the app module now depends on `firebase-auth` (same BoM as RN Firebase) and compiles with `-Xskip-metadata-version-check`, because firebase-auth 24 ships Kotlin 2.3 metadata and the project is on Kotlin 1.9.
 - ✅ `AacChunkEncoder`: WAV to `.m4a` (48 kbps).
 - ✅ `CallDetectionForegroundService`:
@@ -328,15 +335,15 @@ These are REST endpoints, like the rest of the backend (see [backend.md](backend
   - In server mode Whisper is loaded only when a chunk falls back, which saves seconds and ~200 MB on exactly the slow phones.
   - The poll thread runs from acceptance until the session escalates, or until the call ended and every chunk is done (at most 60 s after hang-up). An escalation goes through the same `onScamDetected()` as an on-device match (overlay, notification, stop recording, one escalation per call), with `source: "server"`.
 - ✅ Settings bridge: `AnalyzerControl.setServerTranscription(enabled)` / `isServerTranscriptionEnabled()` write and read `server_transcription_enabled` in `escronet_prefs`. The service reads it at the 30 s threshold, so a change applies from the next call.
-- ⏳ `DevicePerformanceModule`.
 
 **JS**
 - ✅ `services/serverTranscriptionService.ts`: the react-query hook for `GET /account/server-transcription` and the update mutation. After every fetch and update it mirrors the result to the native flag (on only if `available && enabled && consentVersion === requiredConsentVersion`). Turning it off clears the native flag before the request, so uploads stop even if the request fails. `syncServerTranscriptionOnStartup()` runs in the `AppNavigator` bootstrap, so a consent-version bump or the server turning the feature off disables uploads at the next launch.
-- ✅ `components/ServerTranscriptionPrompt.tsx`, mounted in `AppNavigator` after startup: shown once when `tier === "low"`, the feature is available and not on. Either button records `popupShownAt` (MMKV `perf` store, `storage/perfStore.ts`); "Turn on" opens the consent screen.
+- ✅ `services/devicePerformanceService.ts`: `scheduleDevicePerformanceCheck()` from the `AppNavigator` bootstrap (Android, once per process, 5 s delay) → `runBenchmark(false)` (native returns the stored result while fresh), mirrors the tier to MMKV and reports it to the backend on change.
+- ✅ `components/ServerTranscriptionPrompt.tsx`, mounted in `AppNavigator` after startup: shown once when `tier === "low"` (live: it appears when the first benchmark finishes), the feature is available and not on. Either button records `popupShownAt` (MMKV `perf` store, `storage/perfStore.ts`); "Turn on" opens the consent screen.
 - ✅ `SettingsScreen` → Protection: "Cloud transcription" row with a switch, visible when the server offers it and `tier !== "high"`, or when it's already on. Turning it on opens the consent screen unless the user already agreed to the current version.
-- ✅ `components/ServerTranscriptionConsentModal.tsx`: intro, four facts (what is sent, deletion, what is kept and shared with guardians, turning it off), a link to `https://escronet.com/{lang}/privacy`, Cancel / "Agree and turn on" → `PUT /account/server-transcription` with `requiredConsentVersion`. The wording must stay in sync with the privacy page; bump `SERVER_TRANSCRIPTION_CONSENT_VERSION` when either changes.
+- ✅ `components/ServerTranscriptionConsentModal.tsx`: intro (server country), four facts (what is sent, deletion, what is kept and shared with guardians, turning it off and on-device fallback), the controller and legal basis, links to `https://escronet.com/{lang}/privacy` and `/terms`, Cancel / "Agree and turn on" → `PUT /account/server-transcription` with `requiredConsentVersion`. The wording must stay in sync with the privacy page; bump `SERVER_TRANSCRIPTION_CONSENT_VERSION` when either changes.
 - ✅ `callEventService`: passes `callSessionId` in `api.alerts.create`. When `risk_escalated` has `source === "server"`, it only refreshes the list.
-- ✅ i18n keys (en/ro/ru) under `serverTranscription.*` in `packages/i18n`. Romanian and Russian need a native speaker's review, because this is consent language. The privacy page doesn't describe cloud transcription yet (see Legal & copy changes), so the link doesn't explain it yet.
+- ✅ i18n keys (en/ro/ru) under `serverTranscription.*` in `packages/i18n`. Romanian and Russian need a native speaker's review, because this is consent language. The privacy page and the terms now describe it (see Legal & copy changes).
 
 ---
 
@@ -348,7 +355,7 @@ These are REST endpoints, like the rest of the backend (see [backend.md](backend
 | What is captured | Same as today: the user's own microphone, during calls from unknown numbers, after 30 s. Chunks are uploaded only while monitoring |
 | In transit | HTTPS only (nginx TLS), with a Firebase ID token |
 | At rest | Audio is held only in `transcription_jobs.audio` and set to NULL as soon as it is transcribed or abandoned. The table is **UNLOGGED**, so audio never reaches the write-ahead log, replicas or WAL-based backups (a Postgres crash empties the queue, which is acceptable). `pg_dump` backups must exclude the table (`--exclude-table-data=transcription_jobs`) |
-| Transcripts | Never stored. They exist in the job row only between the worker and the analyzer. Only `category`, `score` and a ≤ 200-character snippet are kept, and only on a match; that's the same as today's alert fields |
+| Transcripts | Never stored. They exist in the job row only between the worker and the analyzer. Only `category`, `score` and a short excerpt (match ± 6 words, digits masked) are kept, and only on a match; that's the same as today's alert fields |
 | Retention | Jobs and sessions are deleted after 24 h; queued jobs are deleted immediately when the user opts out |
 | Logs | The worker and backend never log transcript or audio content |
 | Proof of consent | `consent_at` and `consent_version` on the user. A new policy version shows the consent screen again |
@@ -365,26 +372,27 @@ These are REST endpoints, like the rest of the backend (see [backend.md](backend
 
 ## Legal & copy changes
 
-**Existing claims that become false for users who opt in**, which must be reworded before release:
+**Status: done (December 2026), except the two placeholders below.** Research notes for counsel: [legal-server-transcription.md](legal-server-transcription.md).
 
-| Key / page | Current text (en) |
-|---|---|
-| `landing.features.privacy.body` | "All transcription and AI classification runs entirely on your device. No audio, text, or personal data ever leaves your phone." |
-| `landing.howItWorks.neverLeaves` | "All audio capture and transcription run entirely on your device. Nothing is ever uploaded." |
-| `…android.p2privacy` (permissions page, microphone) | "Audio is processed on your device and immediately discarded. It is never stored, transmitted, or shared." |
-| Privacy page (`/[lang]/privacy`) | Add an "Optional cloud transcription" section: what is sent, why, retention, how to turn it off, server location, legal basis |
+- **Privacy page** (`/[lang]/privacy`, keys `landing.privacyPage.*`): rewritten in en/ro/ru, 13 sections. It now lists everything that reaches the server (account identifiers, alerts with caller hash, category and masked ≤ 200-char excerpt, guardian links, reports, settings and speed class), has an "Optional cloud transcription" section (what, when, where, deletion, legal basis, withdrawal), service providers, retention, rights with the RO and MD authorities, and permissions. Section bodies use `\n` for paragraphs (`whitespace-pre-line`).
+- **Terms of Use** (`/[lang]/terms`, keys `landing.termsPage.*`): new; best-effort detection, cloud transcription, recording, guardians and other people's phones, acceptable use, liability. Linked from the footer, the sitemap and the consent screen.
+- **Claims that were false** are reworded: `landing.features.privacy.body`, `howItWorks.step2Body`/`step3Body` (there is no ONNX classifier), `faq.a1`/`a2`/`a7`, `permissionsPage.neverLeaves`, `android.p2why`/`p2privacy`/`p5privacy`, `ios.p1privacy` ("no transcript" was wrong), and the app's `permissions.microphone.message`.
+- **Consent screen** (from legal notes §6.5 and §9.4): names the server country and the controller, says the other person's voice may be included, that the audio is used for nothing else, and that without the option the phone keeps checking calls itself (consent must be freely given). The Low-tier prompt says the same. Links to both the privacy policy and the terms. **Consent version bumped to 2.**
+- **Code changed to make the text true:** the on-device path now masks digits in the excerpt like the server does (`maskedSnippet()` in `CallDetectionForegroundService`; before, the raw first 200 chars went to the backend and guardians), and alerts are deleted after 12 months (`AlertsService.deleteExpiredAlerts`, daily 03:00), which the old policy promised but nothing did.
 
-**Already inaccurate today, independent of this feature:**
-- `…android.p5privacy` and `…ios.p1privacy` say guardian alerts contain "no transcript". Since the evidence-forwarding change, alerts include a scam `category` and a ≤ 200-character `transcriptSnippet`. Fix the wording now.
+**Shared facts.** `packages/i18n/src/legal.ts` exports `LEGAL_INFO` (`operator`, `privacyEmail`), set as i18next default variables in every i18n init, so the website and the app interpolate the same `{{operator}}` and `{{privacyEmail}}`. The server country, **the Republic of Moldova**, is written into each translation directly (its grammar differs per language). The controller is **Eugen Halca, as a private individual** (named because GDPR Art. 13(1)(a) requires it). Consent version is now **5**.
 
-**Missing:**
-- There is no **Terms of Service** page (`apps/frontend/src/app/[lang]/` has only `privacy`, `permissions` and `delete-account`). Add `/[lang]/terms` covering the optional server processing and the fact that detection is best-effort, not a guarantee, and link it from the footer and the consent screen.
+**Release blockers left in the copy:**
+- The controller is a private individual, who is personally liable (legal notes §5.1 recommend an entity). If one is set up later, change `operator` and the "private individual" wording, and bump `SERVER_TRANSCRIPTION_CONSENT_VERSION`.
+- With the server in Moldova, Romanian (EU) users fall under GDPR via Art. 3(2), and an EU representative (Art. 27) is likely required if the controller is in Moldova (legal notes §5.3).
+- Native-speaker **legal** review of ro and ru.
+- **Russia (§9.1, §5.4): decided not to publish the app in Russia.** Russian is offered as a UI language for Moldova, so no Russia-specific gating or copy.
 
-**Suggested replacement wording (en; ro/ru to translate):**
-- Features card: "Your calls are analysed on your device. On older phones that are too slow for real-time analysis, you can choose to have the audio transcribed on our server instead. It's off unless you turn it on, and the audio is deleted as soon as it's transcribed."
-- Microphone permission (privacy note): "By default, audio is processed on your device and immediately discarded. If you enable Cloud transcription, 15-second segments are sent encrypted to our server, transcribed, and deleted immediately. They are never stored."
+**Done after the first pass (legal notes §9.3 item 7, §9.4 item 9b):**
+- **Shorter excerpt:** the matched phrase ± 6 words, digits masked, ≤ 200 chars, computed the same way on the phone and the server (`excerptAround()`), checked by the shared fixtures in Node and in the debug self-test. Existing stored excerpts had their digits masked by the `GuardianExcerptConsent` migration.
+- **Separate consent for guardians to see excerpts**, off by default: see [guardian.md](guardian.md#excerpt-sharing-separate-consent). The privacy page, terms, FAQ, permissions page and cloud consent text say so. **Consent version bumped to 3.**
 
-The in-app text (popup, setting, consent screen) uses the same facts. Keep all of them in sync with the privacy page and bump `consentVersion` whenever any of them changes.
+Keep the privacy page, the terms, the consent screen and the prompt in sync, and bump the consent version whenever the facts change.
 
 ---
 

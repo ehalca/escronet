@@ -52,6 +52,8 @@ export {
   GuardedUserSchema,
   ListGuardedUsersResponseSchema,
   UpdateLabelInputSchema,
+  GuardianSharingSettingsSchema,
+  UpdateGuardianSharingInputSchema,
 } from "./schemas/guardian.schema";
 export type {
   GuardianRecord,
@@ -59,6 +61,8 @@ export type {
   GuardedUser,
   ListGuardedUsersResponse,
   UpdateLabelInput,
+  GuardianSharingSettings,
+  UpdateGuardianSharingInput,
 } from "./schemas/guardian.schema";
 
 export {
@@ -152,6 +156,8 @@ export type {
 export {
   analyzeTranscript,
   compileIcuPattern,
+  EXCERPT_WORDS,
+  excerptAround,
   maskedSnippet,
   SCAM_PATTERNS_VERSION,
 } from "./analyzer/scam-analyzer";

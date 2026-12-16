@@ -12,8 +12,19 @@ import patternsFile from "./scam-patterns.json";
  */
 
 export type ScamAnalysis =
-  | { isScam: true; category: string; score: number; matched: string }
-  | { isScam: false; category: null; score: 0; matched: null };
+  | {
+      isScam: true;
+      category: string;
+      score: number;
+      matched: string;
+      /** What may be stored and shown: the match ± EXCERPT_WORDS words, digits masked. */
+      excerpt: string;
+    }
+  | { isScam: false; category: null; score: 0; matched: null; excerpt: null };
+
+/** Words kept on each side of the matched phrase in the stored excerpt. */
+export const EXCERPT_WORDS = 6;
+const EXCERPT_MAX_CHARS = 200;
 
 type PatternGroup = { category: string; pattern: string };
 
@@ -45,9 +56,38 @@ export const SCAM_PATTERNS_VERSION: number = patternsFile.version;
 export function analyzeTranscript(transcript: string): ScamAnalysis {
   for (const { category, regex } of compiledGroups()) {
     const m = regex.exec(transcript);
-    if (m) return { isScam: true, category, score: 1, matched: m[0].trim() };
+    if (m) {
+      return {
+        isScam: true,
+        category,
+        score: 1,
+        matched: m[0].trim(),
+        excerpt: excerptAround(transcript, m.index, m.index + m[0].length),
+      };
+    }
   }
-  return { isScam: false, category: null, score: 0, matched: null };
+  return { isScam: false, category: null, score: 0, matched: null, excerpt: null };
+}
+
+/**
+ * The matched phrase [start, end) with up to EXCERPT_WORDS words on each side ("…" where
+ * text was cut), digits masked, at most EXCERPT_MAX_CHARS. Kept short on purpose: it is
+ * stored with the alert and may be shown to guardians, and it can contain the caller's
+ * words. TranscriptAnalyzer.kt implements the same rule; the shared fixtures check both.
+ */
+export function excerptAround(transcript: string, start: number, end: number, words = EXCERPT_WORDS): string {
+  const pre = transcript.slice(0, start);
+  const post = transcript.slice(end);
+  const preWords = pre.trim() === "" ? [] : pre.trim().split(/\s+/);
+  const postWords = post.trim() === "" ? [] : post.trim().split(/\s+/);
+  const keptPre = preWords.slice(-words);
+  const keptPost = postWords.slice(0, words);
+  let out = transcript.slice(start, end).trim();
+  if (keptPre.length) out = keptPre.join(" ") + (/\s$/.test(pre) ? " " : "") + out;
+  if (keptPost.length) out = out + (/^\s/.test(post) ? " " : "") + keptPost.join(" ");
+  if (preWords.length > words) out = "… " + out;
+  if (postWords.length > words) out = out + " …";
+  return maskedSnippet(out, EXCERPT_MAX_CHARS);
 }
 
 /**

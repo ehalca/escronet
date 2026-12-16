@@ -22,6 +22,7 @@ import { api } from "../api/api";
 import { startCallEventListener, recoverMissedCallEnd } from "../services/callEventService";
 import { connectWs } from "../services/wsService";
 import { syncServerTranscriptionOnStartup } from "../services/serverTranscriptionService";
+import { scheduleDevicePerformanceCheck } from "../services/devicePerformanceService";
 import { initMigration, syncIfStale } from "../services/migrationService";
 import {
   createNotificationChannels,
@@ -131,6 +132,9 @@ export function AppNavigator(): React.JSX.Element {
           // Mirror the cloud transcription opt-in to the native service; turns it off
           // if the server dropped the feature or the consent text changed.
           await syncServerTranscriptionOnStartup();
+          // Whisper speed benchmark → device tier (first launch, then on model change or
+          // every 30 days). Runs in the background after a short delay.
+          scheduleDevicePerformanceCheck();
         }
         if (Platform.OS === "android") {
           // RECEIVE_SMS — dangerous permission required so the Kotlin service

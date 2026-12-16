@@ -62,12 +62,21 @@ export function ServerTranscriptionConsentModal({ visible, requiredConsentVersio
                 <Text style={styles.fact}>{fact}</Text>
               </View>
             ))}
-            <TouchableOpacity
-              onPress={() => void Linking.openURL(`https://escronet.com/${i18n.language}/privacy`)}
-              accessibilityRole="link"
-            >
-              <Text style={styles.link}>{t("serverTranscription.privacyLink")}</Text>
-            </TouchableOpacity>
+            <Text style={styles.controller}>{t("serverTranscription.consentController")}</Text>
+            <View style={styles.links}>
+              <TouchableOpacity
+                onPress={() => void Linking.openURL(`https://escronet.com/${i18n.language}/privacy`)}
+                accessibilityRole="link"
+              >
+                <Text style={styles.link}>{t("serverTranscription.privacyLink")}</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                onPress={() => void Linking.openURL(`https://escronet.com/${i18n.language}/terms`)}
+                accessibilityRole="link"
+              >
+                <Text style={styles.link}>{t("serverTranscription.termsLink")}</Text>
+              </TouchableOpacity>
+            </View>
             {update.isError ? <Text style={styles.error}>{t("serverTranscription.updateError")}</Text> : null}
           </ScrollView>
           <View style={styles.buttons}>
@@ -111,6 +120,8 @@ const styles = StyleSheet.create({
   bullet: { color: "#4FC3F7", fontSize: 14, lineHeight: 21 },
   fact: { flex: 1, color: "#90A4AE", fontSize: 14, lineHeight: 21 },
   link: { color: "#4FC3F7", fontSize: 14, fontWeight: "600", textDecorationLine: "underline" },
+  controller: { color: "#90A4AE", fontSize: 13, lineHeight: 19 },
+  links: { flexDirection: "row", flexWrap: "wrap", gap: 20 },
   error: { color: "#EF5350", fontSize: 13 },
   buttons: { flexDirection: "row", gap: 10 },
   primaryBtn: { backgroundColor: "#1565C0", borderRadius: 12, paddingVertical: 14, paddingHorizontal: 8, alignItems: "center", justifyContent: "center" },

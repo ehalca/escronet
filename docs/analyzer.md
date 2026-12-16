@@ -157,7 +157,7 @@ After each chunk evaluation the Analyzer emits to the **Guardian service**:
 | `category` | Matched scam category, or `null` if none |
 | `score` | Classifier confidence score (0.0 – 1.0) |
 | `language` | Detected language code, or `LANG_UNSUPPORTED` |
-| `transcriptSnippet` | Short excerpt of the transcribed text (used by Guardian service for backend upload) |
+| `transcriptSnippet` | The matched phrase ± 6 words, digits masked, ≤ 200 chars (`excerptAround()` in `scam-analyzer.ts` / `TranscriptAnalyzer.kt`); uploaded with the alert |
 | `chunkIndex` | Sequence number of this chunk within the call. `-1` indicates an SMS monitor trigger (not an audio chunk) |
 
 The Guardian service acts on `riskLevel` changes. See [mobile.md](mobile.md) and the Guardian service contract for how each level is handled.

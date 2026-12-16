@@ -43,7 +43,7 @@ If `call_ended` can't reach JS (app backgrounded or killed), the alert is closed
 | `caller_hash`    | varchar(128) | no       | SHA-256 of the normalised phone number (raw number never stored) |
 | `risk_level`     | varchar(20)  | no       | Current risk level; mutable — see escalation below         |
 | `score`          | float        | yes      | Detection confidence (0–1); keyword analyzer gives 1.0     |
-| `transcript_snippet` | text     | yes      | Short transcript excerpt for display                       |
+| `transcript_snippet` | text     | yes      | The matched phrase ± 6 words, digits masked, ≤ 200 chars (`excerptAround()` in `scam-analyzer.ts` / `TranscriptAnalyzer.kt`). Guardians see it only if the user shares excerpts ([guardian.md](guardian.md#excerpt-sharing-separate-consent)). Deleted with the alert after 12 months |
 | `category`       | varchar(64)  | yes      | Scam category (FAKE_DELIVERY, SMS_CODE_REQUEST, etc.)      |
 | `call_duration`  | integer      | yes      | Seconds elapsed at the time of alert creation (≈30)        |
 | `call_started_at`| timestamptz  | yes      | When the call was answered (from Kotlin `onAnswered()`)    |

@@ -143,9 +143,40 @@ tasks.register("downloadWhisperModel") {
     }
 }
 
-tasks.named("preBuild") { dependsOn("checkWhisperSources", "downloadWhisperModel") }
+/**
+ * Scam phrase patterns: one file shared with the backend analyzer
+ * (packages/shared/src/analyzer/scam-patterns.json, see docs/server-transcription.md →
+ * Shared analyzer patterns). Copied into generated assets on every build, never kept in
+ * this module. Debug builds also get the fixtures for TranscriptAnalyzer's self-test.
+ */
+def sharedAnalyzerDir     = file("../../../../packages/shared/src/analyzer")
+def scamPatternsFile      = new File(sharedAnalyzerDir, "scam-patterns.json")
+def scamFixturesFile      = new File(sharedAnalyzerDir, "scam-patterns.fixtures.json")
+def scamPatternsAssetsDir = layout.buildDirectory.dir("generated/scamPatterns/main").get().asFile
+def scamFixturesAssetsDir = layout.buildDirectory.dir("generated/scamPatterns/debug").get().asFile
+
+tasks.register("copyScamPatterns") {
+    description = "Copies the shared scam patterns (and test fixtures) into generated assets."
+    inputs.files(sharedAnalyzerDir.listFiles({ f -> f.name.startsWith("scam-patterns") } as FileFilter) ?: [])
+    outputs.dirs(scamPatternsAssetsDir, scamFixturesAssetsDir)
+    doLast {
+        [scamPatternsFile, scamFixturesFile].each { f ->
+            if (!f.exists()) throw new GradleException("Missing ${f} — the app's scam detection is built from it.")
+        }
+        new groovy.json.JsonSlurper().parse(scamPatternsFile) // fail the build on broken JSON
+        project.copy { from scamPatternsFile; into scamPatternsAssetsDir }
+        project.copy { from scamFixturesFile; into scamFixturesAssetsDir }
+    }
+}
+
+tasks.named("preBuild") { dependsOn("checkWhisperSources", "downloadWhisperModel", "copyScamPatterns") }
 
 android {
+    sourceSets {
+        main.assets.srcDirs += scamPatternsAssetsDir
+        debug.assets.srcDirs += scamFixturesAssetsDir
+    }
+
     kotlinOptions {
         // firebase-auth 24 (used natively by ServerTranscriptionClient) ships Kotlin 2.3
         // metadata; this project compiles with Kotlin 1.9. We only call its Java API, so

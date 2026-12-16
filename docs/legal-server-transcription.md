@@ -5,6 +5,8 @@
 
 Related design doc: [server-transcription.md](server-transcription.md)
 
+> **Decisions since these notes (2026-12-16):** the app will **not be published in Russia**; Russian is only a UI language for Moldovan users, so §5.4 and §9.1 need no product change. **The server is in the Republic of Moldova** (§5.3: GDPR still applies to Romanian users; an EU representative is likely needed if the controller is Moldovan). **Controller: Eugen Halca, as a private individual.** Implemented from §9: separate guardian-excerpt consent (9b), shorter masked excerpt (7), corrected copy (17), privacy page and terms (16, apart from the controller name and server country).
+
 ---
 
 ## 1. Summary

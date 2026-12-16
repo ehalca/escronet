@@ -62,7 +62,11 @@ Call detection is native-only. Don't add a JS call detection layer or use notife
 
 ### Analysis — `TranscriptAnalyzer`
 
-A deterministic keyword matcher, not an ML classifier. Each category has one regex covering English, Romanian and Russian phrases. The first matching category wins, with `score = 1.0`. No match gives `isScam = false`, `score = 0.0`.
+A deterministic keyword matcher, not an ML classifier. Each category has one or more regexes covering English, Romanian and Russian phrases. The first matching group wins, with `score = 1.0`. No match gives `isScam = false`, `score = 0.0`.
+
+**Where the patterns live.** Not in Kotlin: in `packages/shared/src/analyzer/scam-patterns.json`, the same file the backend analyzer uses for server transcription. The Gradle task `copyScamPatterns` (run before every build) copies it into generated assets, and the build fails if it is missing or not valid JSON. `TranscriptAnalyzer.init()` loads it in the service's `onCreate`. A group whose regex doesn't compile is skipped and logged; the others keep working.
+
+**Debug self-test.** Debug builds also bundle `scam-patterns.fixtures.json` and run every case through the analyzer at startup. Logcat tag `TranscriptAnalyzer` shows `Self-test OK: N transcripts as expected`, or one `Self-test FAIL` line per mismatch. A mismatch means Android's ICU regex engine and the JS analyzer disagree. To change patterns, edit the JSON, add fixture cases, run `node packages/shared/scripts/check-scam-patterns.mjs` (after `tsc` in `packages/shared`), then check the self-test on a device.
 
 | Category | Examples of what matches |
 | --- | --- |
@@ -90,7 +94,7 @@ Detection is deliberately broad: a single match flags the call. False positives 
 | `callStartedAt`, `detectedAt` | ISO timestamps |
 | `category` | `TranscriptAnalyzer` category |
 | `score` | `1.0` |
-| `transcriptSnippet` | First 200 chars of the chunk transcript |
+| `transcriptSnippet` | `TranscriptAnalyzer` excerpt: matched phrase ± 6 words, digits masked, ≤ 200 chars |
 | `chunkIndex` | Chunk number (`DEBUG_CHUNK_INDEX = -99` for `DEBUG_ANALYZE`, `-1` for a server match) |
 | `source` | `"device"` or `"server"` |
 
@@ -214,6 +218,10 @@ adb shell am broadcast -a com.escronet.DEBUG_FEED_WAV -p com.escronet
 
 # Turn the server transcription flag on/off without the settings UI
 adb shell am broadcast -a com.escronet.DEBUG_SERVER_TRANSCRIPTION --ez enabled true -p com.escronet
+
+# Re-run the Whisper speed benchmark now (stores the tier; logcat tag DevicePerformance)
+adb shell am broadcast -a com.escronet.DEBUG_BENCHMARK -p com.escronet
+adb shell run-as com.escronet cat shared_prefs/escronet_perf.xml
 ```
 
 End-to-end test on the emulator, with a real (emulated) call so the whole lifecycle runs. Use a number that isn't in the contacts:

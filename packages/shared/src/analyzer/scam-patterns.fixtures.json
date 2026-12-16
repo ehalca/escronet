@@ -1,0 +1,89 @@
+{
+  "$comment": "Expected verdicts for scam-patterns.json, checked by both analyzers: node packages/shared/scripts/check-scam-patterns.mjs (JS) and, in debug builds, TranscriptAnalyzer's self-test at startup (Android ICU regex; logcat tag TranscriptAnalyzer). category null = must not match. \"excerpts\": the stored excerpt (match ± 6 words, digits masked) both analyzers must produce.",
+  "cases": [
+    {
+      "text": "Да, пришло кода 1, 2, 3, 4.",
+      "category": "SMS_CODE_REQUEST"
+    },
+    {
+      "text": "Болкот подтверждение 1,2,3,4.",
+      "category": "SMS_CODE_REQUEST"
+    },
+    {
+      "text": "пришел код 2 3 4 1",
+      "category": "SMS_CODE_REQUEST"
+    },
+    {
+      "text": "Да, мне пришел код подтверждения. Сейчас продиктую 2-3-4-1.",
+      "category": "SMS_CODE_REQUEST"
+    },
+    {
+      "text": "Чтобы ее отменить, назовите КОД из СМС.",
+      "category": "SMS_CODE_REQUEST"
+    },
+    {
+      "text": "Da, am primit un mesaj. Codul este 4815.",
+      "category": "SMS_CODE_REQUEST"
+    },
+    {
+      "text": "Vă rog să ne spuneți codul de verificare primit prin SMS.",
+      "category": "SMS_CODE_REQUEST"
+    },
+    {
+      "text": "Please read me the code we just sent you.",
+      "category": "SMS_CODE_REQUEST"
+    },
+    {
+      "text": "Скажите, пожалуйста, ваш пароль от онлайн-банка.",
+      "category": "CREDENTIAL_REQUEST"
+    },
+    {
+      "text": "Назовите номер карты и срок действия.",
+      "category": "BANK_IMPERSONATION"
+    },
+    {
+      "text": "Установите программу AnyDesk, мы поможем.",
+      "category": "TECH_SUPPORT"
+    },
+    {
+      "text": "Пришел год 2 3 4 1",
+      "category": null,
+      "note": "Whisper mishearing: no 'код'"
+    },
+    {
+      "text": "Привет, я буду дома около семи. Купить хлеб и молоко?",
+      "category": null
+    },
+    {
+      "text": "Bună, ajung acasă pe la șapte.",
+      "category": null
+    },
+    {
+      "text": "Thank you for watching!",
+      "category": null
+    },
+    {
+      "text": "Мама, я попал в аварию, срочно нужны деньги.",
+      "category": null,
+      "note": "known gap: no pattern yet"
+    }
+  ],
+  "excerpts": [
+    {
+      "text": "Добрый день, это служба безопасности вашего банка. По вашей карте прошла подозрительная операция, чтобы её отменить, назовите код из смс, который вам сейчас придёт, это очень срочно и важно для вас.",
+      "excerpt": "… прошла подозрительная операция, чтобы её отменить, назовите код из смс, который вам сейчас придёт, …"
+    },
+    {
+      "text": "Da, am primit un mesaj. Codul este 4815.",
+      "excerpt": "Da, am primit un mesaj. Codul este ••••."
+    },
+    {
+      "text": "Please read me the code we just sent you.",
+      "excerpt": "Please read me the code we just sent you."
+    },
+    {
+      "text": "Скажите, пожалуйста, ваш пароль от онлайн-банка.",
+      "excerpt": "Скажите, пожалуйста, ваш пароль от онлайн-банка."
+    }
+  ]
+}

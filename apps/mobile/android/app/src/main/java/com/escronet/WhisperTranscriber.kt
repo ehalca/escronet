@@ -15,6 +15,10 @@ import java.io.FileOutputStream
  *     `downloadWhisperModel` Gradle task (SHA-256 verified)
  *
  * The model is extracted from APK assets to the app cache dir on first run.
+ *
+ * whisper.cpp keeps one global context that is not safe to use from two threads at
+ * once, and both the call service and the speed benchmark (DevicePerformanceModule)
+ * use it, so every entry point is synchronized.
  */
 object WhisperTranscriber {
 
@@ -22,12 +26,16 @@ object WhisperTranscriber {
     private const val ASSET_PATH = "models/ggml-tiny.bin"
     private const val CACHE_FILE = "whisper_ggml_tiny.bin"
 
+    /** Identifies the bundled model; the speed benchmark is re-run when it changes. */
+    const val MODEL_ID = "ggml-tiny"
+
     @Volatile private var initialized = false
 
     /**
      * Loads the model. Safe to call multiple times (no-op if already loaded).
      * Must be called from a background thread — blocks while copying the model file.
      */
+    @Synchronized
     fun init(context: Context): Boolean {
         if (initialized) return true
 
@@ -55,6 +63,7 @@ object WhisperTranscriber {
      * Returns the transcription string, or empty string on failure.
      * Blocks the calling thread (CPU-intensive). Call from a background thread.
      */
+    @Synchronized
     fun transcribe(wavPath: String, language: String = "auto"): String {
         if (!initialized) { Log.e(TAG, "Not initialized"); return "" }
         val result = nativeTranscribe(wavPath, language).trim()
@@ -62,6 +71,9 @@ object WhisperTranscriber {
         return result
     }
 
+    val isInitialized: Boolean get() = initialized
+
+    @Synchronized
     fun free() {
         if (initialized) { nativeFree(); initialized = false }
     }

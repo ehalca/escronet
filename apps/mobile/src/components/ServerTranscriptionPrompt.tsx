@@ -1,7 +1,7 @@
 import React, { useState } from "react";
 import { Modal, StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import { useTranslation } from "react-i18next";
-import { getDeviceTier, getPromptShownAt, markPromptShown } from "../storage/perfStore";
+import { getPromptShownAt, markPromptShown, useDeviceTier } from "../storage/perfStore";
 import {
   shouldShowServerTranscriptionPrompt,
   useServerTranscriptionSettings,
@@ -17,12 +17,14 @@ import { ServerTranscriptionConsentModal } from "./ServerTranscriptionConsentMod
 export function ServerTranscriptionPrompt(): React.JSX.Element | null {
   const { t } = useTranslation();
   const settings = useServerTranscriptionSettings();
-  // Read once per mount: the prompt decides at startup and doesn't re-appear mid-session.
-  const [eligible] = useState(() => ({ tier: getDeviceTier(), shownAt: getPromptShownAt() }));
+  // The tier is live: on first launch the benchmark finishes a few seconds after startup,
+  // and the prompt appears then. shownAt is read once; after that `step` tracks it.
+  const tier = useDeviceTier();
+  const [shownAt] = useState(getPromptShownAt);
   const [step, setStep] = useState<"prompt" | "consent" | "done">("prompt");
 
   if (step === "done") return null;
-  if (step === "prompt" && !shouldShowServerTranscriptionPrompt(settings.data, eligible.tier, eligible.shownAt)) {
+  if (step === "prompt" && !shouldShowServerTranscriptionPrompt(settings.data, tier, shownAt)) {
     return null;
   }
 

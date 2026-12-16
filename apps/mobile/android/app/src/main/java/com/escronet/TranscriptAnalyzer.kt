@@ -1,5 +1,10 @@
 package com.escronet
 
+import android.content.Context
+import android.util.Log
+import org.json.JSONArray
+import org.json.JSONObject
+
 /**
  * Keyword-based scam detection on Whisper transcripts.
  * Runs entirely in the foreground service — no JS, no model, no data upload.
@@ -7,133 +12,69 @@ package com.escronet
  * Detection is intentionally broad (low false-negative tolerance): a single
  * keyword match is enough to flag HIGH risk. False positives are acceptable
  * because the Guardian service shows a dismissable notification, not a block.
+ *
+ * The patterns are not in this file: they come from
+ * packages/shared/src/analyzer/scam-patterns.json, which the backend analyzer uses too.
+ * Gradle copies it into the APK's assets (`copyScamPatterns` in app/build.gradle).
+ * Android's ICU regex engine makes `\b` and `\w` Unicode-aware, which the patterns rely
+ * on for Cyrillic and Romanian letters. Debug builds also check the shared fixtures at
+ * startup (scam-patterns.fixtures.json) and log any mismatch.
  */
 object TranscriptAnalyzer {
+
+    const val TAG = "TranscriptAnalyzer"
+    private const val PATTERNS_ASSET = "scam-patterns.json"
+    private const val FIXTURES_ASSET = "scam-patterns.fixtures.json" // debug builds only
 
     data class Result(
         val isScam: Boolean,
         val category: String?,
         val score: Float,           // 1.0 on any match, 0.0 otherwise
-        val matchedKeyword: String? // first keyword that triggered, for logging
+        val matchedKeyword: String?, // first keyword that triggered, for logging
+        /** What may be stored with the alert and shown to guardians: see [excerptAround]. */
+        val excerpt: String? = null,
     )
+
+    /** Words kept on each side of the matched phrase in the stored excerpt (same as the backend). */
+    const val EXCERPT_WORDS = 6
+    private const val EXCERPT_MAX_CHARS = 200
+    private val WHITESPACE = Regex("\\s+")
+    private val DIGIT = Regex("\\p{Nd}")
 
     private data class Group(val category: String, val pattern: Regex)
 
-    private val groups: List<Group> = listOf(
+    @Volatile private var groups: List<Group> = emptyList()
+    @Volatile private var loaded = false
 
-        // The user reads a code out loud: a "code" word in any inflection (EN/RO/RU), or
-        // "подтвержд…"/"confirmation", followed closely by >= 4 spoken digits.
-        // Catches real Whisper output the fixed phrases below miss, e.g.
-        // "Да, пришло кода 1, 2, 3, 4." and "Болкот подтверждение 1,2,3,4."
-        Group(
-            category = "SMS_CODE_REQUEST",
-            pattern = Regex(
-                """(?i)\b((?:codes?|cod\w*|код\w*|подтвержд\w*|confirmation|verification|verificare|confirmare)""" +
-                """[\s,.:\-–]{1,4}(?:(?:is|este|это|—)[\s,.:\-–]{1,3})?(?:\d[\s,.\-–]{0,3}){4,})"""
-            )
-        ),
+    /** Version of the loaded scam-patterns.json, or 0 if it did not load. */
+    @Volatile var patternsVersion: Int = 0
+        private set
 
-        // Caller socially engineers the victim into reading out an OTP / SMS code
-        Group(
-            category = "SMS_CODE_REQUEST",
-            pattern = Regex(
-                """(?i)\b(""" +
-                // English
-                """otp|one[- ]?time[- ]?(password|passcode|code)|passcode|""" +
-                """verification[- ]?code|access[- ]?code|security[- ]?code|""" +
-                """login[- ]?code|auth(?:entication)?[- ]?code|""" +
-                """give\s+(?:me|us)\s+(?:the\s+)?code|""" +
-                """send\s+(?:me\s+)?(?:the\s+)?code|""" +
-                """tell\s+(?:me\s+)?(?:the\s+)?code|""" +
-                """read\s+(?:me\s+)?(?:the\s+)?code|""" +
-                // Romanian
-                """codul\s+de\s+verificare|cod\s+de\s+acces|""" +
-                """spune(?:ți)?\s+(?:mi\s+)?codul|""" +
-                """trimite(?:ți)?\s+codul|""" +
-                // Russian (Cyrillic — no \b, ASCII boundary doesn't apply)
-                """дайте?\s+код|скажите?\s+код|сообщите?\s+код|""" +
-                """назовите?\s+код|ваш\s+код|одноразов\w+\s+код|""" +
-                """пин[- ]?код|код[- ]?подтвержден\w*""" +
-                """)\b""",
-                setOf(RegexOption.IGNORE_CASE)
-            )
-        ),
-
-        // Caller asks for password, PIN, or login credentials
-        Group(
-            category = "CREDENTIAL_REQUEST",
-            pattern = Regex(
-                """(?i)\b(""" +
-                """password|parola|parolă|""" +
-                """pin\b|login\s+credentials|""" +
-                """parola\s+contului|данные[- ]?входа|""" +
-                """учетные[- ]?данные|пароль""" +
-                """)\b""",
-                setOf(RegexOption.IGNORE_CASE)
-            )
-        ),
-
-        // Caller impersonates a bank or asks for card / account / transfer details
-        Group(
-            category = "BANK_IMPERSONATION",
-            pattern = Regex(
-                """(?i)\b(""" +
-                """card\s+number|numărul\s+(?:de\s+)?card|numărul\s+cardului|""" +
-                """cvv|cvc|expiry\s+date|data\s+expirăr\w*|""" +
-                """cont(?:ul)?\s+bancar|bank\s+account|iban|""" +
-                """wire\s+transfer|virament\s+bancar|""" +
-                """trimite(?:ți)?\s+bani|send\s+(?:the\s+)?money|""" +
-                """номер\s+карт\w*|реквизит\w*|переведите|""" +
-                """отправьте\s+деньги""" +
-                """)\b""",
-                setOf(RegexOption.IGNORE_CASE)
-            )
-        ),
-
-        // Caller asks for remote device access
-        Group(
-            category = "TECH_SUPPORT",
-            pattern = Regex(
-                """(?i)\b(""" +
-                """remote\s+access|teamviewer|anydesk|screen\s+shar(?:e|ing)|""" +
-                """allow\s+(?:us|me)\s+(?:to\s+)?access|""" +
-                """acces\s+de\s+la\s+distanță|acces\s+remote|""" +
-                """удаленный\s+доступ|предоставьте\s+доступ|""" +
-                """установите\s+программ\w*""" +
-                """)\b""",
-                setOf(RegexOption.IGNORE_CASE)
-            )
-        ),
-
-        // Caller claims the victim has won a prize or lottery
-        Group(
-            category = "FAKE_TICKET",
-            pattern = Regex(
-                """(?i)\b(""" +
-                """you(?:'ve)?\s+won|lottery\s+winner|""" +
-                """claim\s+(?:your\s+)?(?:prize|reward)|""" +
-                """câștigat\s+(?:un\s+)?premiu|ridicați\s+premiul|""" +
-                """выиграли?\s+(?:приз|лотерею)|получите?\s+(?:свой\s+)?приз""" +
-                """)\b""",
-                setOf(RegexOption.IGNORE_CASE)
-            )
-        ),
-
-        // Caller impersonates a courier to extract personal or payment info
-        Group(
-            category = "FAKE_DELIVERY",
-            pattern = Regex(
-                """(?i)\b(""" +
-                """package\s+(?:is\s+)?hold|confirm\s+(?:your\s+)?(?:address|delivery)|""" +
-                """taxă\s+vamală|dosar\s+vamal|confirm(?:ați)?\s+adresa|""" +
-                """задержан\w*\s+посылк\w*|таможн\w*\s+сбор|подтвердите?\s+адрес""" +
-                """)\b""",
-                setOf(RegexOption.IGNORE_CASE)
-            )
-        ),
-    )
+    /**
+     * Loads the patterns from assets. Idempotent and cheap (a few KB of JSON, a handful
+     * of regexes); call it before the first [analyze], e.g. from the service's onCreate.
+     */
+    @Synchronized
+    fun init(context: Context) {
+        if (loaded) return
+        val app = context.applicationContext
+        try {
+            val json = JSONObject(readAsset(app, PATTERNS_ASSET))
+            groups = parseGroups(json.getJSONArray("groups"))
+            patternsVersion = json.optInt("version", 0)
+            Log.i(TAG, "Loaded ${groups.size} pattern groups (version $patternsVersion)")
+        } catch (e: Exception) {
+            // Gradle fails the build when the file is missing, so this means a broken file.
+            Log.e(TAG, "Failed to load assets/$PATTERNS_ASSET — scam detection is OFF", e)
+        }
+        loaded = true
+        if (BuildConfig.DEBUG) {
+            Thread({ selfTest(app) }, "analyzer-selftest").apply { isDaemon = true }.start()
+        }
+    }
 
     fun analyze(transcript: String): Result {
+        if (!loaded) Log.e(TAG, "analyze() before init(): no patterns loaded")
         for (group in groups) {
             val match = group.pattern.find(transcript)
             if (match != null) {
@@ -141,10 +82,84 @@ object TranscriptAnalyzer {
                     isScam = true,
                     category = group.category,
                     score = 1.0f,
-                    matchedKeyword = match.value.trim()
+                    matchedKeyword = match.value.trim(),
+                    excerpt = excerptAround(transcript, match.range.first, match.range.last + 1),
                 )
             }
         }
         return Result(isScam = false, category = null, score = 0.0f, matchedKeyword = null)
+    }
+
+    /**
+     * The matched phrase [start, end) with up to [EXCERPT_WORDS] words on each side ("…"
+     * where text was cut), digits masked (the user may have read a code aloud), at most
+     * [EXCERPT_MAX_CHARS]. Same rule as excerptAround() in packages/shared/src/analyzer/
+     * scam-analyzer.ts; the shared fixtures check both.
+     */
+    fun excerptAround(transcript: String, start: Int, end: Int, words: Int = EXCERPT_WORDS): String {
+        val pre = transcript.substring(0, start)
+        val post = transcript.substring(end)
+        val preWords = if (pre.isBlank()) emptyList() else pre.trim().split(WHITESPACE)
+        val postWords = if (post.isBlank()) emptyList() else post.trim().split(WHITESPACE)
+        val keptPre = preWords.takeLast(words)
+        val keptPost = postWords.take(words)
+        var out = transcript.substring(start, end).trim()
+        if (keptPre.isNotEmpty()) out = keptPre.joinToString(" ") + (if (pre.lastOrNull()?.isWhitespace() == true) " " else "") + out
+        if (keptPost.isNotEmpty()) out = out + (if (post.firstOrNull()?.isWhitespace() == true) " " else "") + keptPost.joinToString(" ")
+        if (preWords.size > words) out = "… $out"
+        if (postWords.size > words) out = "$out …"
+        return out.replace(DIGIT, "•").trim().take(EXCERPT_MAX_CHARS)
+    }
+
+    // ── private ───────────────────────────────────────────────────────────────
+
+    /** A group whose pattern doesn't compile is skipped (and logged); the others still work. */
+    private fun parseGroups(arr: JSONArray): List<Group> = (0 until arr.length()).mapNotNull { i ->
+        val g = arr.getJSONObject(i)
+        val category = g.getString("category")
+        try {
+            Group(category, Regex(g.getString("pattern"), RegexOption.IGNORE_CASE))
+        } catch (e: Exception) {
+            Log.e(TAG, "Pattern group $i ($category) does not compile — skipped", e)
+            null
+        }
+    }
+
+    private fun readAsset(context: Context, name: String): String =
+        context.assets.open(name).bufferedReader(Charsets.UTF_8).use { it.readText() }
+
+    /** Runs the shared fixtures through this engine; mismatches mean ICU and JS disagree. */
+    private fun selfTest(context: Context) {
+        val fixtures = try {
+            JSONObject(readAsset(context, FIXTURES_ASSET))
+        } catch (e: Exception) {
+            Log.w(TAG, "Self-test skipped: no assets/$FIXTURES_ASSET")
+            return
+        }
+        val cases = fixtures.getJSONArray("cases")
+        var failures = 0
+        for (i in 0 until cases.length()) {
+            val c = cases.getJSONObject(i)
+            val text = c.getString("text")
+            val expected = if (c.isNull("category")) null else c.getString("category")
+            val actual = analyze(text).category
+            if (actual != expected) {
+                failures++
+                Log.e(TAG, "Self-test FAIL: «$text» → $actual (expected $expected)")
+            }
+        }
+        val excerpts = fixtures.optJSONArray("excerpts") ?: JSONArray()
+        for (i in 0 until excerpts.length()) {
+            val c = excerpts.getJSONObject(i)
+            val text = c.getString("text")
+            val actual = analyze(text).excerpt
+            if (actual != c.getString("excerpt")) {
+                failures++
+                Log.e(TAG, "Self-test FAIL: excerpt of «$text» → «$actual» (expected «${c.getString("excerpt")}»)")
+            }
+        }
+        val total = cases.length() + excerpts.length()
+        if (failures == 0) Log.i(TAG, "Self-test OK: ${cases.length()} transcripts and ${excerpts.length()} excerpts as expected")
+        else Log.e(TAG, "Self-test: $failures of $total failed")
     }
 }

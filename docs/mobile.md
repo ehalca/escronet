@@ -81,6 +81,11 @@ The following interfaces are consumed by JS/TS orchestration logic. Platform imp
 - `isCallActive()` → `true` if telephony state is not IDLE.
 - `consumePendingCallEnd()` → reads and clears the `call_end_pending` flag. `true` means a monitored call ended without `call_ended` reaching JS. Used by `recoverMissedCallEnd()` in `callEventService.ts`. See [android.md](android.md#delivering-call_ended-to-js).
 
+**DevicePerformance** (Android)
+
+- `getDevicePerformance()` → stored Whisper speed benchmark result `{ tier, rtf, modelId, measuredAt, fresh, cached }`, or `null`.
+- `runBenchmark(force)` → runs the benchmark unless a fresh result is stored (same model, under 30 days), or always with `force`. Rejects with `CALL_ACTIVE`, `POWER_SAVE`, `BUSY` or `FAILED`. Called by `services/devicePerformanceService.ts`; see [server-transcription.md](server-transcription.md#device-performance-tiers).
+
 **CallMonitorModule** (not implemented)
 
 - `startCallSession(callId)` — begin audio capture for the given call.
@@ -109,7 +114,7 @@ Both Android and iOS implementations follow these conventions so that the codeba
 **Naming:**
 
 - Component names map directly to the architecture names: `CallDetectionService`, `CallAnalyzer`, `GuardianService`, `MigrationService`.
-- Native module class names match the interface names above: `AnalyzerControl`, `PhoneStateModule`, `CallMonitorModule`, `WhisperModule`.
+- Native module class names match the interface names above: `AnalyzerControl`, `PhoneStateModule`, `DevicePerformance`, `CallMonitorModule`, `WhisperModule`.
 - Notification channel identifiers are shared constants: `call_monitoring`, `call_alerts`.
 - Risk level identifiers are uppercase string constants: `NONE`, `LOWER`, `LOW`, `MEDIUM`, `HIGH`, `HIGHEST`.
 

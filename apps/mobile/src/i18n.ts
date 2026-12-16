@@ -1,7 +1,7 @@
 import i18n from "i18next";
 import { initReactI18next } from "react-i18next";
 import { NativeModules, Platform } from "react-native";
-import { resources, SUPPORTED_LANGUAGES } from "@escronet/i18n";
+import { LEGAL_INFO, resources, SUPPORTED_LANGUAGES } from "@escronet/i18n";
 
 function detectLanguage(): string {
   const raw: string | undefined =
@@ -17,7 +17,7 @@ i18n.use(initReactI18next).init({
   resources,
   lng: detectLanguage(),
   fallbackLng: "en",
-  interpolation: { escapeValue: false },
+  interpolation: { escapeValue: false, defaultVariables: LEGAL_INFO },
 });
 
 export default i18n;

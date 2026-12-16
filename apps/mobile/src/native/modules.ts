@@ -1,4 +1,5 @@
 import { NativeModules, Platform } from "react-native";
+import type { DeviceTier } from "@escronet/shared";
 
 export interface AndroidCallMonitorModule {
   startCallSession(callId: string): Promise<void>;
@@ -29,6 +30,27 @@ export interface PhoneStateModule {
   consumePendingCallEnd(): Promise<boolean>;
 }
 
+/** Whisper speed benchmark result (docs/server-transcription.md → Device performance tiers). */
+export interface DevicePerformanceResult {
+  tier: DeviceTier;
+  /** Real-time factor: transcription time ÷ audio length, slower of two runs. */
+  rtf: number;
+  modelId: string;
+  /** ISO 8601. */
+  measuredAt: string;
+  /** Same model and measured within 30 days. */
+  fresh: boolean;
+  /** True when the stored result was returned without running. */
+  cached: boolean;
+}
+
+export interface DevicePerformanceModule {
+  getDevicePerformance(): Promise<DevicePerformanceResult | null>;
+  /** Uses the stored result when fresh, unless force. Rejects with code CALL_ACTIVE,
+   *  POWER_SAVE or BUSY (try again on a later launch) or FAILED. */
+  runBenchmark(force: boolean): Promise<DevicePerformanceResult>;
+}
+
 const modules = NativeModules as {
   CallMonitorModule?: AndroidCallMonitorModule;
   WhisperModule?: WhisperModule;
@@ -36,6 +58,7 @@ const modules = NativeModules as {
   IOSCallMonitorModule?: Record<string, unknown>;
   AnalyzerControl?: AnalyzerControlModule;
   PhoneStateModule?: PhoneStateModule;
+  DevicePerformance?: DevicePerformanceModule;
 };
 
 export function requireAndroidCallMonitor(): AndroidCallMonitorModule {
@@ -67,4 +90,8 @@ export function getAnalyzerControlModule(): AnalyzerControlModule | undefined {
 
 export function getPhoneStateModule(): PhoneStateModule | undefined {
   return Platform.OS === "android" ? modules.PhoneStateModule : undefined;
+}
+
+export function getDevicePerformanceModule(): DevicePerformanceModule | undefined {
+  return Platform.OS === "android" ? modules.DevicePerformance : undefined;
 }

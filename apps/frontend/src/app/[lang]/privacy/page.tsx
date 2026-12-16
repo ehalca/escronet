@@ -5,7 +5,9 @@ import { NavBar } from "@/components/landing/NavBar";
 import { Footer } from "@/components/landing/Footer";
 import { use } from "react";
 
-const SECTIONS = ["s1", "s2", "s3", "s4", "s5", "s6", "s7", "s8", "s9"] as const;
+// Facts here must match the in-app cloud transcription consent screen (same i18n
+// package, same LEGAL_INFO values). Changing them means bumping the consent version.
+const SECTIONS = ["s1", "s2", "s3", "s4", "s5", "s6", "s7", "s8", "s9", "s10", "s11", "s12", "s13"] as const;
 
 export default function PrivacyPage({
   params,
@@ -35,7 +37,7 @@ export default function PrivacyPage({
               <h2 className="text-xl font-semibold text-white mb-3">
                 {t(`landing.privacyPage.${s}t`)}
               </h2>
-              <p className="text-gray-300 leading-relaxed">
+              <p className="text-gray-300 leading-relaxed whitespace-pre-line">
                 {t(`landing.privacyPage.${s}b`)}
               </p>
             </section>

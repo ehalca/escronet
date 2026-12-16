@@ -1,5 +1,5 @@
 {
-  "$comment": "Scam phrase patterns shared by the backend analyzer (packages/shared/src/analyzer) and, later, the Android TranscriptAnalyzer. ICU/Java regex syntax, matched case-insensitively with Unicode-aware \\b and \\w. First matching group wins. Keep in sync with TranscriptAnalyzer.kt until it loads this file: node packages/shared/scripts/check-scam-patterns.mjs",
+  "$comment": "Scam phrase patterns, the single source for both analyzers: the backend (packages/shared/src/analyzer/scam-analyzer.ts) and the Android TranscriptAnalyzer, which Gradle bundles this file into as an asset. ICU/Java regex syntax, matched case-insensitively with Unicode-aware \\b and \\w. First matching group wins. After editing, add cases to scam-patterns.fixtures.json and run: node packages/shared/scripts/check-scam-patterns.mjs",
   "version": 1,
   "groups": [
     {

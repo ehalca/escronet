@@ -18,9 +18,11 @@ import {
 } from "../schemas/guardian-link.schema";
 import type { ClaimGuardianLinkInput } from "../schemas/guardian-link.schema";
 import {
+  GuardianSharingSettingsSchema,
   ListGuardiansResponseSchema,
   ListGuardedUsersResponseSchema,
 } from "../schemas/guardian.schema";
+import type { UpdateGuardianSharingInput } from "../schemas/guardian.schema";
 import { CreateReportResponseSchema } from "../schemas/report.schema";
 import {
   OpenTranscriptionSessionResponseSchema,
@@ -152,6 +154,11 @@ export function createApiClient(
         call(baseUrl, "PATCH", `/guardians/${id}/label`, z.void(), t, { ...opts, body: { label } }),
       remove: (id: string, opts?: Pick<CallOpts, "version">) =>
         call(baseUrl, "DELETE", `/guardians/${id}`, z.void(), t, opts),
+      /** Whether guardians see alert excerpts (separate consent, off by default). */
+      getSharing: (opts?: Pick<CallOpts, "version">) =>
+        call(baseUrl, "GET", "/guardians/sharing", GuardianSharingSettingsSchema, t, opts),
+      updateSharing: (body: UpdateGuardianSharingInput, opts?: Pick<CallOpts, "version">) =>
+        call(baseUrl, "PUT", "/guardians/sharing", GuardianSharingSettingsSchema, t, { ...opts, body }),
     },
     account: {
       me: (opts?: Pick<CallOpts, "version">) =>

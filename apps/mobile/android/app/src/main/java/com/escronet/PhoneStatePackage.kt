@@ -7,7 +7,7 @@ import com.facebook.react.uimanager.ViewManager
 
 class PhoneStatePackage : ReactPackage {
     override fun createNativeModules(context: ReactApplicationContext): List<NativeModule> =
-        listOf(PhoneStateModule(context))
+        listOf(PhoneStateModule(context), DevicePerformanceModule(context))
 
     override fun createViewManagers(context: ReactApplicationContext): List<ViewManager<*, *>> =
         emptyList()

@@ -12,7 +12,7 @@ import { useTranslation } from "react-i18next";
 import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import type { SettingsStackParamList } from "../navigation/types";
 import { getUserId } from "../storage/authStore";
-import { getDeviceTier } from "../storage/perfStore";
+import { useDeviceTier } from "../storage/perfStore";
 import {
   isServerTranscriptionActive,
   needsConsent,
@@ -21,6 +21,12 @@ import {
   useUpdateServerTranscription,
 } from "../services/serverTranscriptionService";
 import { ServerTranscriptionConsentModal } from "../components/ServerTranscriptionConsentModal";
+import {
+  GUARDIAN_SHARING_SUPPORTED,
+  useGuardianSharing,
+  useUpdateGuardianSharing,
+} from "../services/guardianSharingService";
+import { GuardianSharingConsentModal } from "../components/GuardianSharingConsentModal";
 
 type Props = {
   navigation: NativeStackNavigationProp<SettingsStackParamList, "SettingsMain">;
@@ -41,6 +47,7 @@ export function SettingsScreen({ navigation }: Props): React.JSX.Element {
             onPress={() => navigation.navigate("Guardian")}
             hasChevron
           />
+          <GuardianSharingRow />
           <ServerTranscriptionRow />
         </Section>
 
@@ -58,7 +65,7 @@ function ServerTranscriptionRow(): React.JSX.Element | null {
   const settings = useServerTranscriptionSettings();
   const update = useUpdateServerTranscription();
   const [consentVisible, setConsentVisible] = useState(false);
-  const [tier] = useState(getDeviceTier);
+  const tier = useDeviceTier();
 
   const data = settings.data;
   if (!data || !showServerTranscriptionSetting(data, tier)) return null;
@@ -99,6 +106,46 @@ function ServerTranscriptionRow(): React.JSX.Element | null {
         requiredConsentVersion={data.requiredConsentVersion}
         onClose={() => setConsentVisible(false)}
       />
+    </>
+  );
+}
+
+/** Excerpt sharing with guardians (docs/guardian.md): a separate consent, off by default. */
+function GuardianSharingRow(): React.JSX.Element | null {
+  const { t } = useTranslation();
+  const sharing = useGuardianSharing();
+  const update = useUpdateGuardianSharing();
+  const [consentVisible, setConsentVisible] = useState(false);
+
+  if (!GUARDIAN_SHARING_SUPPORTED || !sharing.data) return null;
+
+  const active = sharing.data.shareExcerpts;
+  const value = update.isPending ? (update.variables ?? active) : active;
+
+  const handleToggle = (next: boolean) => {
+    update.reset();
+    // Turning it off needs no confirmation; turning it on always asks.
+    if (next) setConsentVisible(true);
+    else update.mutate(false);
+  };
+
+  return (
+    <>
+      <SettingsRow
+        label={t("guardianSharing.settingLabel")}
+        sublabel={update.isError ? t("guardianSharing.updateError") : t("guardianSharing.settingSublabel")}
+        sublabelLines={3}
+        right={
+          <Switch
+            value={value}
+            onValueChange={handleToggle}
+            disabled={update.isPending}
+            trackColor={{ false: "#37474F", true: "#1565C0" }}
+            thumbColor={value ? "#4FC3F7" : "#607D8B"}
+          />
+        }
+      />
+      <GuardianSharingConsentModal visible={consentVisible} onClose={() => setConsentVisible(false)} />
     </>
   );
 }

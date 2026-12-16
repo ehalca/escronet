@@ -46,6 +46,8 @@ All routes are prefixed with `/api`. Request validation uses `ZodValidationPipe`
 | PATCH  | `/api/v1/alerts/:id/risk`               | Escalate risk level; immediate FCM + WS push to all guardians      |
 | PATCH  | `/api/v1/alerts/notifications/:id/seen` | Mark a guardian notification as seen; stops its retry              |
 | DELETE | `/api/v1/guardians/:id`                 | Remove a guardian relation (protected user removes guardian)       |
+| GET    | `/api/v1/guardians/sharing`             | Whether guardians see alert excerpts (separate consent)            |
+| PUT    | `/api/v1/guardians/sharing`             | `{ shareExcerpts }`; on records the consent time ([guardian.md](guardian.md#excerpt-sharing-separate-consent)) |
 | DELETE | `/api/v1/guardian-links/:id`            | Cancel a pending (unscanned) guardian invite link                  |
 | GET/PUT | `/api/v1/account/server-transcription` | Server transcription opt-in and consent version                    |
 | PUT    | `/api/v1/account/device-performance`    | Phone's Whisper benchmark result (tier, RTF)                       |

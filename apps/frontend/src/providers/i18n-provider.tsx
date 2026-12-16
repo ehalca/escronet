@@ -3,7 +3,7 @@
 import { useEffect } from "react";
 import i18n from "i18next";
 import { initReactI18next } from "react-i18next";
-import { resources, SUPPORTED_LANGUAGES } from "@escronet/i18n";
+import { LEGAL_INFO, resources, SUPPORTED_LANGUAGES } from "@escronet/i18n";
 import type { SupportedLanguage } from "@escronet/i18n";
 
 let initialized = false;
@@ -15,7 +15,7 @@ function ensureInitialized(lang: string): void {
     resources,
     lng: lang,
     fallbackLng: "en",
-    interpolation: { escapeValue: false },
+    interpolation: { escapeValue: false, defaultVariables: LEGAL_INFO },
   });
 }
 

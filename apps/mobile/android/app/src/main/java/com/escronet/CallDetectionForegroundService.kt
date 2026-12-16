@@ -146,6 +146,7 @@ class CallDetectionForegroundService : Service() {
 
     override fun onCreate() {
         super.onCreate()
+        TranscriptAnalyzer.init(applicationContext)
         createChannels()
         // Start with specialUse only. The microphone type is added in startAudioAnalysis()
         // right before AudioRecord is opened, after RECORD_AUDIO has been granted at runtime.
@@ -494,7 +495,7 @@ class CallDetectionForegroundService : Service() {
         val result = TranscriptAnalyzer.analyze(transcript)
         Log.d(TAG, "analyzeTranscript chunk=$chunkIndex isScam=${result.isScam} category=${result.category} keyword=${result.matchedKeyword}")
         if (!result.isScam) return
-        onScamDetected(call, chunkIndex, result.category, result.score.toDouble(), transcript.take(200), SOURCE_DEVICE)
+        onScamDetected(call, chunkIndex, result.category, result.score.toDouble(), result.excerpt, SOURCE_DEVICE)
     }
 
     /**
@@ -928,6 +929,14 @@ class CallDetectionForegroundService : Service() {
                             .putBoolean(AnalyzerControlModule.KEY_SERVER_TRANSCRIPTION, enabled).apply()
                         Log.i(TAG, "DEBUG_SERVER_TRANSCRIPTION: enabled=$enabled")
                     }
+                    DEBUG_ACTION_BENCHMARK -> {
+                        // Re-run the Whisper speed benchmark and log the tier (stored for the app too).
+                        // adb shell am broadcast -a com.escronet.DEBUG_BENCHMARK -p com.escronet
+                        Thread {
+                            val outcome = DevicePerformance.run(applicationContext, force = true)
+                            Log.i(TAG, "DEBUG_BENCHMARK: $outcome")
+                        }.also { it.name = "debug-benchmark"; it.isDaemon = true; it.start() }
+                    }
                     DEBUG_ACTION_TRANSCRIBE -> {
                         // Step 3: run Whisper on the last saved WAV and log the transcript.
                         // adb shell am broadcast -a com.escronet.DEBUG_TRANSCRIBE -p com.escronet
@@ -951,6 +960,7 @@ class CallDetectionForegroundService : Service() {
             addAction(DEBUG_ACTION_TRANSCRIBE)
             addAction(DEBUG_ACTION_FEED_WAV)
             addAction(DEBUG_ACTION_SERVER_TRANSCRIPTION)
+            addAction(DEBUG_ACTION_BENCHMARK)
         }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             registerReceiver(receiver, filter, RECEIVER_EXPORTED)
@@ -1071,6 +1081,7 @@ class CallDetectionForegroundService : Service() {
         const val DEBUG_ACTION_TRANSCRIBE = "com.escronet.DEBUG_TRANSCRIBE"
         const val DEBUG_ACTION_FEED_WAV = "com.escronet.DEBUG_FEED_WAV"
         const val DEBUG_ACTION_SERVER_TRANSCRIPTION = "com.escronet.DEBUG_SERVER_TRANSCRIPTION"
+        const val DEBUG_ACTION_BENCHMARK = "com.escronet.DEBUG_BENCHMARK"
         const val SOURCE_DEVICE = "device"
         const val SOURCE_SERVER = "server"
         const val SERVER_POLL_MS = 3_000L

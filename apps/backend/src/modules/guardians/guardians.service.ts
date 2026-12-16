@@ -2,8 +2,14 @@ import { ForbiddenException, Injectable, Logger, NotFoundException } from "@nest
 import { InjectRepository } from "@nestjs/typeorm";
 import { Repository } from "typeorm";
 import { GuardianRelation } from "../../entities/guardian-relation.entity";
+import { User } from "../../entities/user.entity";
 import { GuardianEventsGateway } from "../../gateway/guardian-events.gateway";
-import type { GuardianRecord, GuardedUser } from "@escronet/shared";
+import type {
+  GuardianRecord,
+  GuardedUser,
+  GuardianSharingSettings,
+  UpdateGuardianSharingInput,
+} from "@escronet/shared";
 
 @Injectable()
 export class GuardiansService {
@@ -12,8 +18,34 @@ export class GuardiansService {
   constructor(
     @InjectRepository(GuardianRelation)
     private readonly relationRepo: Repository<GuardianRelation>,
+    @InjectRepository(User)
+    private readonly userRepo: Repository<User>,
     private readonly events: GuardianEventsGateway,
   ) {}
+
+  async getSharing(userId: string): Promise<GuardianSharingSettings> {
+    const user = await this.userRepo.findOneByOrFail({ id: userId });
+    return {
+      shareExcerpts: user.guardianExcerptsEnabled,
+      consentAt: user.guardianExcerptsConsentAt?.toISOString() ?? null,
+    };
+  }
+
+  /**
+   * Turning it on records the consent time; turning it off takes effect for every alert,
+   * past ones included, because excerpts are filtered when guardians read them
+   * (AlertsService.listGuardianNotifications).
+   */
+  async updateSharing(userId: string, input: UpdateGuardianSharingInput): Promise<GuardianSharingSettings> {
+    await this.userRepo.update(
+      { id: userId },
+      input.shareExcerpts
+        ? { guardianExcerptsEnabled: true, guardianExcerptsConsentAt: new Date() }
+        : { guardianExcerptsEnabled: false },
+    );
+    this.logger.log(`[updateSharing] user=${userId} shareExcerpts=${input.shareExcerpts}`);
+    return this.getSharing(userId);
+  }
 
   async listGuardians(userId: string): Promise<{ guardians: GuardianRecord[] }> {
     const rows = await this.relationRepo.find({

@@ -25,6 +25,8 @@ const MIN_RETRY_MS = 10_000;
 const RETRY_DECAY = 0.7;
 // Calls longer than this are certainly over — the hang event was just never received.
 const STALE_ALERT_TTL_MS = 4 * 60 * 60 * 1_000; // 4 hours
+/** Alerts (with their reports and guardian notifications, by cascade) are deleted after this. The privacy policy promises it. */
+const ALERT_RETENTION_MONTHS = 12;
 
 @Injectable()
 export class AlertsService implements OnModuleDestroy {
@@ -70,6 +72,16 @@ export class AlertsService implements OnModuleDestroy {
     await Promise.allSettled(
       stale.map((a) => this.updateAlertStatus(a.id, a.userId, "hung")),
     );
+  }
+
+  // ── Retention ───────────────────────────────────────────────────────────────
+
+  @Cron(CronExpression.EVERY_DAY_AT_3AM)
+  async deleteExpiredAlerts(): Promise<void> {
+    const cutoff = new Date();
+    cutoff.setMonth(cutoff.getMonth() - ALERT_RETENTION_MONTHS);
+    const { affected } = await this.alertRepo.delete({ detectedAt: LessThan(cutoff) });
+    if (affected) this.logger.log(`[deleteExpiredAlerts] deleted ${affected} alert(s) detected before ${cutoff.toISOString()}`);
   }
 
   async createAlert(userId: string, input: CreateAlertInput): Promise<CreateAlertResponse> {
@@ -414,6 +426,13 @@ export class AlertsService implements OnModuleDestroy {
     const labelMap = new Map<string, string | null>(
       relations.map((r) => [r.userId, r.guardianLabel]),
     );
+    // Excerpts are shown to guardians only while the protected user allows it (separate
+    // consent). Checked at read time, so turning it off hides past excerpts too.
+    const sharingUsers = await this.userRepo.find({
+      where: { id: In(protectedUserIds), guardianExcerptsEnabled: true },
+      select: ["id"],
+    });
+    const sharesExcerpts = new Set(sharingUsers.map((u) => u.id));
 
     const alertIds = notifications.map((n) => n.alertId);
     const myReports = await this.reportRepo.find({
@@ -441,7 +460,7 @@ export class AlertsService implements OnModuleDestroy {
             callDuration: n.alert.callDuration,
             callStartedAt: n.alert.callStartedAt?.toISOString() ?? null,
             detectedAt: n.alert.detectedAt.toISOString(),
-            transcriptSnippet: n.alert.transcriptSnippet,
+            transcriptSnippet: sharesExcerpts.has(n.alert.userId) ? n.alert.transcriptSnippet : null,
             category: n.alert.category,
             score: n.alert.score,
             status: (n.alert.status ?? "active") as "active" | "hung",

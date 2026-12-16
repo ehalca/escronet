@@ -32,6 +32,14 @@ export class User extends BaseEntity {
   @Column({ name: "device_rtf", type: "real", nullable: true })
   deviceRtf!: number | null;
 
+  // ── Guardian excerpt sharing (separate consent, docs/guardian.md) ──
+  /** Guardians see the transcript excerpt of this user's alerts only while this is true. */
+  @Column({ name: "guardian_excerpts_enabled", type: "boolean", default: false })
+  guardianExcerptsEnabled!: boolean;
+
+  @Column({ name: "guardian_excerpts_consent_at", type: "timestamptz", nullable: true })
+  guardianExcerptsConsentAt!: Date | null;
+
   @OneToMany(() => GuardianRelation, (rel) => rel.user)
   guardians!: GuardianRelation[];
 

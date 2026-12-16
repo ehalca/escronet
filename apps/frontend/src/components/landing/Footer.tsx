@@ -44,6 +44,9 @@ export function Footer({ lang }: { lang: string }) {
           <Link href={lang === "en" ? "/privacy" : `/${lang}/privacy`} className="text-muted hover:text-white transition-colors">
             {t("landing.footer.privacy")}
           </Link>
+          <Link href={lang === "en" ? "/terms" : `/${lang}/terms`} className="text-muted hover:text-white transition-colors">
+            {t("landing.footer.terms")}
+          </Link>
 
           <div className="flex gap-1">
             {SUPPORTED_LANGUAGES.map((l) => (

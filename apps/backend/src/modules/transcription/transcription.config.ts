@@ -25,7 +25,7 @@ export class TranscriptionConfig {
   constructor(config: ConfigService) {
     const num = (key: string, fallback: number) => Number(config.get<string>(key, String(fallback)));
     this.enabled = config.get<string>("SERVER_TRANSCRIPTION_ENABLED", "false") === "true";
-    this.consentVersion = config.get<string>("SERVER_TRANSCRIPTION_CONSENT_VERSION", "1");
+    this.consentVersion = config.get<string>("SERVER_TRANSCRIPTION_CONSENT_VERSION", "5");
     this.maxQueue = num("TRANSCRIBE_MAX_QUEUE", 6);
     this.jobDeadlineSeconds = num("TRANSCRIBE_JOB_DEADLINE_SECONDS", 120);
     this.maxChunkBytes = num("TRANSCRIBE_MAX_CHUNK_BYTES", 256 * 1024);
