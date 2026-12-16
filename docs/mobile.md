@@ -74,6 +74,7 @@ The following interfaces are consumed by JS/TS orchestration logic. Platform imp
 **AnalyzerControl** (Android)
 
 - `setEnabled(enabled)` — turn call monitoring on or off. Stored in SharedPreferences, read by the service and boot receiver.
+- `setServerTranscription(enabled)` / `isServerTranscriptionEnabled()` — native mirror of the cloud transcription opt-in, read at each call's 30 s threshold. Only `services/serverTranscriptionService.ts` writes it, after the backend confirms; see [server-transcription.md](server-transcription.md).
 
 **PhoneStateModule** (Android)
 

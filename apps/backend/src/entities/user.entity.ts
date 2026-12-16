@@ -1,4 +1,5 @@
 import { Column, Entity, OneToMany } from "typeorm";
+import type { DeviceTier } from "@escronet/shared";
 import { GuardianRelation } from "./guardian-relation.entity";
 import { GuardianLink } from "./guardian-link.entity";
 import { Alert } from "./alert.entity";
@@ -14,6 +15,22 @@ export class User extends BaseEntity {
 
   @Column({ name: "fcm_token", type: "text", nullable: true })
   fcmToken!: string | null;
+
+  // ── Server-side transcription (opt-in, docs/server-transcription.md) ──
+  @Column({ name: "server_transcription_enabled", type: "boolean", default: false })
+  serverTranscriptionEnabled!: boolean;
+
+  @Column({ name: "server_transcription_consent_at", type: "timestamptz", nullable: true })
+  serverTranscriptionConsentAt!: Date | null;
+
+  @Column({ name: "server_transcription_consent_version", type: "varchar", length: 16, nullable: true })
+  serverTranscriptionConsentVersion!: string | null;
+
+  @Column({ name: "device_tier", type: "varchar", length: 8, nullable: true })
+  deviceTier!: DeviceTier | null;
+
+  @Column({ name: "device_rtf", type: "real", nullable: true })
+  deviceRtf!: number | null;
 
   @OneToMany(() => GuardianRelation, (rel) => rel.user)
   guardians!: GuardianRelation[];

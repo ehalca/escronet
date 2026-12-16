@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useState } from "react";
 import {
   View,
   Text,
@@ -6,11 +6,21 @@ import {
   StyleSheet,
   SafeAreaView,
   StatusBar,
+  Switch,
 } from "react-native";
 import { useTranslation } from "react-i18next";
 import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import type { SettingsStackParamList } from "../navigation/types";
 import { getUserId } from "../storage/authStore";
+import { getDeviceTier } from "../storage/perfStore";
+import {
+  isServerTranscriptionActive,
+  needsConsent,
+  showServerTranscriptionSetting,
+  useServerTranscriptionSettings,
+  useUpdateServerTranscription,
+} from "../services/serverTranscriptionService";
+import { ServerTranscriptionConsentModal } from "../components/ServerTranscriptionConsentModal";
 
 type Props = {
   navigation: NativeStackNavigationProp<SettingsStackParamList, "SettingsMain">;
@@ -31,6 +41,7 @@ export function SettingsScreen({ navigation }: Props): React.JSX.Element {
             onPress={() => navigation.navigate("Guardian")}
             hasChevron
           />
+          <ServerTranscriptionRow />
         </Section>
 
         <Section title={t("settings.sectionAccount")}>
@@ -38,6 +49,57 @@ export function SettingsScreen({ navigation }: Props): React.JSX.Element {
         </Section>
       </View>
     </SafeAreaView>
+  );
+}
+
+/** Cloud transcription switch (docs/server-transcription.md). Hidden on high-tier phones. */
+function ServerTranscriptionRow(): React.JSX.Element | null {
+  const { t } = useTranslation();
+  const settings = useServerTranscriptionSettings();
+  const update = useUpdateServerTranscription();
+  const [consentVisible, setConsentVisible] = useState(false);
+  const [tier] = useState(getDeviceTier);
+
+  const data = settings.data;
+  if (!data || !showServerTranscriptionSetting(data, tier)) return null;
+
+  const active = isServerTranscriptionActive(data);
+  // While a change is in flight, show where the switch is going.
+  const value = update.isPending ? (update.variables?.enabled ?? active) : active;
+
+  const handleToggle = (next: boolean) => {
+    update.reset();
+    if (!next) {
+      update.mutate({ enabled: false });
+    } else if (needsConsent(data)) {
+      setConsentVisible(true);
+    } else {
+      update.mutate({ enabled: true, consentVersion: data.requiredConsentVersion });
+    }
+  };
+
+  return (
+    <>
+      <SettingsRow
+        label={t("serverTranscription.settingLabel")}
+        sublabel={update.isError ? t("serverTranscription.updateError") : t("serverTranscription.settingSublabel")}
+        sublabelLines={3}
+        right={
+          <Switch
+            value={value}
+            onValueChange={handleToggle}
+            disabled={update.isPending}
+            trackColor={{ false: "#37474F", true: "#1565C0" }}
+            thumbColor={value ? "#4FC3F7" : "#607D8B"}
+          />
+        }
+      />
+      <ServerTranscriptionConsentModal
+        visible={consentVisible}
+        requiredConsentVersion={data.requiredConsentVersion}
+        onClose={() => setConsentVisible(false)}
+      />
+    </>
   );
 }
 
@@ -53,20 +115,25 @@ function Section({ title, children }: { title: string; children: React.ReactNode
 function SettingsRow({
   label,
   sublabel,
+  sublabelLines = 1,
   onPress,
   hasChevron,
+  right,
 }: {
   label: string;
   sublabel?: string;
+  sublabelLines?: number;
   onPress?: () => void;
   hasChevron?: boolean;
+  right?: React.ReactNode;
 }): React.JSX.Element {
   const content = (
     <View style={styles.row}>
       <View style={styles.rowText}>
         <Text style={styles.rowLabel}>{label}</Text>
-        {sublabel ? <Text style={styles.rowSublabel} numberOfLines={1}>{sublabel}</Text> : null}
+        {sublabel ? <Text style={styles.rowSublabel} numberOfLines={sublabelLines}>{sublabel}</Text> : null}
       </View>
+      {right}
       {hasChevron ? <Text style={styles.chevron}>›</Text> : null}
     </View>
   );
@@ -106,7 +173,7 @@ const styles = StyleSheet.create({
     borderBottomWidth: 1,
     borderBottomColor: "#1E3A5F",
   },
-  rowText: { flex: 1 },
+  rowText: { flex: 1, marginRight: 8 },
   rowLabel: { color: "#FFFFFF", fontSize: 16 },
   rowSublabel: { color: "#607D8B", fontSize: 12, marginTop: 2 },
   chevron: { color: "#607D8B", fontSize: 22, marginLeft: 8 },

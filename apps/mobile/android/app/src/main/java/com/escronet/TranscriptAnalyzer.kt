@@ -21,6 +21,18 @@ object TranscriptAnalyzer {
 
     private val groups: List<Group> = listOf(
 
+        // The user reads a code out loud: a "code" word in any inflection (EN/RO/RU), or
+        // "подтвержд…"/"confirmation", followed closely by >= 4 spoken digits.
+        // Catches real Whisper output the fixed phrases below miss, e.g.
+        // "Да, пришло кода 1, 2, 3, 4." and "Болкот подтверждение 1,2,3,4."
+        Group(
+            category = "SMS_CODE_REQUEST",
+            pattern = Regex(
+                """(?i)\b((?:codes?|cod\w*|код\w*|подтвержд\w*|confirmation|verification|verificare|confirmare)""" +
+                """[\s,.:\-–]{1,4}(?:(?:is|este|это|—)[\s,.:\-–]{1,3})?(?:\d[\s,.\-–]{0,3}){4,})"""
+            )
+        ),
+
         // Caller socially engineers the victim into reading out an OTP / SMS code
         Group(
             category = "SMS_CODE_REQUEST",

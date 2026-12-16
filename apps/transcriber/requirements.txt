@@ -1,0 +1,7 @@
+faster-whisper==1.1.1
+av==14.2.0               # PyAV 15 dropped av.open(metadata_errors=…), which faster-whisper 1.1.1 passes
+psycopg[binary]==3.2.*
+requests>=2.31          # imported by faster_whisper.utils but not declared by it
+# CUDA 12 user-space libs for CTranslate2 4.x (cuBLAS + cuDNN 9). Harmless on CPU.
+nvidia-cublas-cu12==12.*
+nvidia-cudnn-cu12==9.*

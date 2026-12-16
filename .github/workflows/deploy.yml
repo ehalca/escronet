@@ -24,6 +24,14 @@ jobs:
           push: true
           tags: ehalca/escronet:backend
 
+      - name: Build & push transcriber
+        uses: docker/build-push-action@v5
+        with:
+          context: apps/transcriber
+          file: apps/transcriber/Dockerfile
+          push: true
+          tags: ehalca/escronet:transcriber
+
       - name: Build & push frontend
         uses: docker/build-push-action@v5
         with:

@@ -6,6 +6,7 @@ import { AppState, View, ActivityIndicator, NativeModules, PermissionsAndroid, P
 import { useQueryClient } from "@tanstack/react-query";
 import { getAuth } from "@react-native-firebase/auth";
 import { SmsOtpBanner } from "../components/SmsOtpBanner";
+import { ServerTranscriptionPrompt } from "../components/ServerTranscriptionPrompt";
 import notifee from "@notifee/react-native";
 import i18next from "i18next";
 
@@ -20,6 +21,7 @@ import { clearAuth } from "../storage/authStore";
 import { api } from "../api/api";
 import { startCallEventListener, recoverMissedCallEnd } from "../services/callEventService";
 import { connectWs } from "../services/wsService";
+import { syncServerTranscriptionOnStartup } from "../services/serverTranscriptionService";
 import { initMigration, syncIfStale } from "../services/migrationService";
 import {
   createNotificationChannels,
@@ -126,6 +128,9 @@ export function AppNavigator(): React.JSX.Element {
           await syncIfStale();
           // Cold start after the app was killed: the foreground listener won't fire.
           await recoverMissedCallEnd();
+          // Mirror the cloud transcription opt-in to the native service; turns it off
+          // if the server dropped the feature or the consent text changed.
+          await syncServerTranscriptionOnStartup();
         }
         if (Platform.OS === "android") {
           // RECEIVE_SMS — dangerous permission required so the Kotlin service
@@ -196,6 +201,7 @@ export function AppNavigator(): React.JSX.Element {
     <View style={{ flex: 1 }}>
       {/* SmsOtpBanner requires call + SMS detection — Android only for now */}
       {Platform.OS === "android" && <SmsOtpBanner />}
+      {Platform.OS === "android" && <ServerTranscriptionPrompt />}
       <NavigationContainer
         ref={navigationRef}
         linking={linking}

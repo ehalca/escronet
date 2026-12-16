@@ -30,6 +30,42 @@ services:
     labels:
       - "com.centurylinklabs.watchtower.enable=true"
 
+  # Server-side transcription worker (docs/server-transcription.md). Opt-in: it only
+  # starts with `docker compose --profile transcriber up -d`. Needs the NVIDIA driver and
+  # Docker GPU access on the host (tools/whisper-bench/install-nvidia.sh). The model
+  # (~480 MB) downloads into ./transcriber-models on first start; the container runs as
+  # uid 10001, so create it first:  mkdir transcriber-models && sudo chown 10001 transcriber-models
+  transcriber:
+    image: ehalca/escronet:transcriber
+    profiles: ["transcriber"]
+    restart: unless-stopped
+    runtime: nvidia
+    depends_on:
+      - postgres
+    environment:
+      DB_HOST: postgres
+      DB_PORT: 5432
+      DB_USER: escronet
+      DB_NAME: escronet
+      WHISPER_MODEL: small
+      WHISPER_LANGUAGES: ru,ro,en
+      NVIDIA_VISIBLE_DEVICES: all
+      NVIDIA_DRIVER_CAPABILITIES: compute,utility
+    env_file:
+      - ./prod.env   # DB_PASSWORD
+    volumes:
+      - ./transcriber-models:/models
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
+    stop_grace_period: 30s   # lets the worker finish the chunk in hand
+    labels:
+      - "com.centurylinklabs.watchtower.enable=true"
+
   frontend:
     image: ehalca/escronet:frontend
     restart: unless-stopped

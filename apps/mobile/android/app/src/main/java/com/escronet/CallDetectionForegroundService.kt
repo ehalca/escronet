@@ -39,7 +39,12 @@ import com.facebook.react.bridge.Arguments
 import com.facebook.react.bridge.WritableMap
 import com.facebook.react.modules.core.DeviceEventManagerModule
 import java.io.File
+import java.util.UUID
+import java.util.concurrent.ConcurrentLinkedQueue
+import java.util.concurrent.ExecutorService
+import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 import java.security.MessageDigest
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -89,6 +94,31 @@ class CallDetectionForegroundService : Service() {
     // Set by the first transcript match of a call; later matches are ignored so the
     // alert is escalated (and guardians notified) once. Reset when a new call starts.
     private val transcriptEscalated = AtomicBoolean(false)
+    // whisper.cpp's context is not thread-safe, and on slow CPUs a chunk can take longer
+    // to transcribe than to record — so chunks are queued and transcribed one at a time.
+    private val transcribeExecutor: ExecutorService = Executors.newSingleThreadExecutor { r ->
+        Thread(r, "escronet-transcribe").apply { isDaemon = true }
+    }
+
+    // ── Server transcription (docs/server-transcription.md) ──
+    /** Server transcription session of one monitored call. */
+    private class ServerSession(val id: String, val call: CallContext) {
+        @Volatile var accepted = false   // backend accepted the session (else on-device mode)
+        @Volatile var stopped = false    // 403/404/409 on upload: no more uploads this call
+        @Volatile var escalated = false  // the backend reported a match
+        @Volatile var endedAtMs = 0L     // set when the call ends
+        val pendingUploads = AtomicInteger(0)
+    }
+    private val serverClient by lazy { ServerTranscriptionClient() }
+    // Session calls and uploads run here one at a time, so chunks reach the backend in
+    // order and /end always follows the call's last upload.
+    private val serverExecutor: ExecutorService = Executors.newSingleThreadExecutor { r ->
+        Thread(r, "escronet-server-tx").apply { isDaemon = true }
+    }
+    /** Server session of the current call; null → chunks are transcribed on-device. */
+    @Volatile private var serverSession: ServerSession? = null
+    // Debug builds: WAV files to use instead of the mic, one per chunk (DEBUG_FEED_WAV).
+    private val debugFeed = ConcurrentLinkedQueue<File>()
 
     // Entry-point recording state — shared between the call loop and debug commands
     private var activeRecorder: AudioChunkRecorder? = null
@@ -158,6 +188,8 @@ class CallDetectionForegroundService : Service() {
         if (BuildConfig.DEBUG) unregisterDebugReceiver()
         hideOtpOverlay()
         unregisterListener()
+        transcribeExecutor.shutdownNow()
+        serverExecutor.shutdownNow()
     }
 
     private fun registerListener() {
@@ -211,6 +243,7 @@ class CallDetectionForegroundService : Service() {
             callStartedAt = null
             unregisterSmsReceiver()
             stopAudioAnalysis()
+            endServerSession()
             hideOtpOverlay()
             // Write the pending-end flag to SharedPreferences synchronously so JS can
             // consume it on next foreground even if the React context is unavailable now.
@@ -255,14 +288,38 @@ class CallDetectionForegroundService : Service() {
         )
     }
 
+    private fun postScamDetectedNotification() {
+        val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        nm.notify(
+            SCAM_NOTIF_ID,
+            NotificationCompat.Builder(this, ALERT_CHANNEL_ID)
+                .setSmallIcon(R.drawable.ic_notification)
+                .setContentTitle(getString(R.string.scam_detected_title))
+                .setContentText(getString(R.string.scam_detected_body))
+                .setStyle(NotificationCompat.BigTextStyle().bigText(getString(R.string.scam_detected_body)))
+                .setPriority(NotificationCompat.PRIORITY_MAX)
+                .setCategory(NotificationCompat.CATEGORY_ALARM)
+                .setAutoCancel(true)
+                .build()
+        )
+    }
+
     private fun emitGuardianThreshold(phoneNumber: String) {
+        val call = CallContext(hashPhoneNumber(phoneNumber), callStartedAt ?: nowIso())
+        // Server transcription: one session per call, its id shared with the alert JS
+        // creates (callSessionId), so a backend escalation lands on that alert.
+        val session = if (AnalyzerControlModule.isServerTranscriptionEnabled(this) && hasRecordAudioPermission())
+            ServerSession(UUID.randomUUID().toString(), call) else null
+        serverSession = session
         val params = Arguments.createMap().apply {
-            putString("callerHash", hashPhoneNumber(phoneNumber))
+            putString("callerHash", call.callerHash)
             putInt("callDuration", GUARDIAN_THRESHOLD_SECONDS)
             putString("detectedAt", nowIso())
-            putString("callStartedAt", callStartedAt ?: nowIso())
+            putString("callStartedAt", call.callStartedAt)
+            session?.let { putString("callSessionId", it.id) }
         }
         emitEvent(EVENT_CALL_THRESHOLD, params)
+        session?.let { openServerSession(it) }
         startAudioAnalysis(phoneNumber)
     }
 
@@ -309,7 +366,12 @@ class CallDetectionForegroundService : Service() {
      */
     private fun stopRecording(): String? {
         activeRecorder?.stop()
-        recordingThread?.join(5_000)
+        try {
+            recordingThread?.join(5_000)
+        } catch (e: InterruptedException) {
+            Thread.currentThread().interrupt()
+            Log.w(TAG, "stopRecording: interrupted while waiting for the WAV to flush")
+        }
         isRecording = false
         val path = activeRecorder?.lastWavPath
         activeRecorder = null
@@ -318,21 +380,30 @@ class CallDetectionForegroundService : Service() {
     }
 
     /** Transcribes the WAV at [wavPath] with Whisper and runs keyword detection. Non-blocking. */
-    private fun transcribeAndAnalyze(wavPath: String, chunkIndex: Int) {
-        Thread {
+    /** Identity of the call a chunk was recorded in — captured at queue time, because a slow
+     *  CPU can finish transcribing after hang-up, when the live call fields are already reset. */
+    internal data class CallContext(val callerHash: String, val callStartedAt: String)
+
+    private fun currentCallContext() =
+        CallContext(hashPhoneNumber(pendingNumber ?: ""), callStartedAt ?: nowIso())
+
+    private fun transcribeAndAnalyze(wavPath: String, chunkIndex: Int, call: CallContext = currentCallContext()) {
+        transcribeExecutor.execute {
             if (!WhisperTranscriber.init(applicationContext)) {
                 Log.e(TAG, "transcribeAndAnalyze: Whisper init failed for chunk $chunkIndex")
-                return@Thread
+                return@execute
             }
+            val startedAt = System.currentTimeMillis()
             val transcript = WhisperTranscriber.transcribe(wavPath)
+            val tookMs = System.currentTimeMillis() - startedAt
             File(wavPath).delete()
             if (transcript.isNotBlank()) {
-                Log.i(TAG, "Transcript chunk $chunkIndex: \"$transcript\"")
-                analyzeTranscript(transcript, chunkIndex)
+                Log.i(TAG, "Transcript chunk $chunkIndex (${tookMs} ms): \"$transcript\"")
+                analyzeTranscript(transcript, chunkIndex, call)
             } else {
-                Log.d(TAG, "Transcript chunk $chunkIndex: (empty)")
+                Log.d(TAG, "Transcript chunk $chunkIndex (${tookMs} ms): (empty)")
             }
-        }.also { it.name = "escronet-transcribe-$chunkIndex"; it.isDaemon = true; it.start() }
+        }
     }
 
     // ── Audio analysis loop ─────────────────────────────────────────────────────
@@ -351,29 +422,45 @@ class CallDetectionForegroundService : Service() {
         audioAnalysisThread = Thread {
             Log.d(TAG, "Audio analysis loop started")
 
-            if (!WhisperTranscriber.init(applicationContext)) {
+            // Server mode loads the model only if a chunk has to fall back to on-device,
+            // which saves seconds and ~200 MB on exactly the phones that need server mode.
+            if (serverSession == null && !WhisperTranscriber.init(applicationContext)) {
                 Log.e(TAG, "Whisper init failed — audio analysis disabled for this call")
                 audioAnalysisRunning = false
                 return@Thread
             }
 
             var chunkIndex = 0
-            while (audioAnalysisRunning && isMonitoringCall) {
-                startRecording(chunkIndex)
+            try {
+                while (audioAnalysisRunning && isMonitoringCall) {
+                    val recordedAt = nowIso()
+                    val fed = if (BuildConfig.DEBUG) debugFeed.poll() else null
+                    if (fed == null) startRecording(chunkIndex)
 
-                // Wait up to CHUNK_DURATION_SECONDS, bailing early if the call ends.
-                val deadline = System.currentTimeMillis() + CHUNK_DURATION_SECONDS * 1_000L
-                while (audioAnalysisRunning && isMonitoringCall && System.currentTimeMillis() < deadline) {
-                    Thread.sleep(200)
-                }
+                    // Wait up to CHUNK_DURATION_SECONDS, bailing early if the call ends.
+                    val deadline = System.currentTimeMillis() + CHUNK_DURATION_SECONDS * 1_000L
+                    while (audioAnalysisRunning && isMonitoringCall && System.currentTimeMillis() < deadline) {
+                        Thread.sleep(200)
+                    }
 
-                val wavPath = stopRecording()
-                if (wavPath != null) {
-                    transcribeAndAnalyze(wavPath, chunkIndex)
-                } else {
-                    Log.e(TAG, "Recording failed for chunk $chunkIndex — skipping")
+                    val wavPath = if (fed != null) {
+                        fed.copyTo(File(cacheDir, "audio_chunk_$chunkIndex.wav"), overwrite = true).absolutePath
+                    } else {
+                        stopRecording()
+                    }
+                    when {
+                        wavPath == null -> Log.e(TAG, "Recording failed for chunk $chunkIndex — skipping")
+                        // Call already over: a partial last chunk can't change anything any more.
+                        !isMonitoringCall -> File(wavPath).delete()
+                        else -> processChunk(wavPath, chunkIndex, currentCallContext(), recordedAt)
+                    }
+                    chunkIndex++
                 }
-                chunkIndex++
+            } catch (e: InterruptedException) {
+                Log.d(TAG, "Audio analysis loop interrupted")
+            } finally {
+                // Make sure the mic is released even if the loop exits early.
+                if (isRecording) stopRecording()
             }
 
             Log.d(TAG, "Audio analysis loop stopped after $chunkIndex chunk(s)")
@@ -385,10 +472,12 @@ class CallDetectionForegroundService : Service() {
         }
     }
 
+    // Runs on the main thread (from onIdle). Only signals: the loop thread notices within
+    // ~200 ms, stops the recorder itself and exits. Blocking here (join) or interrupting
+    // the loop previously crashed the app with an uncaught InterruptedException.
     private fun stopAudioAnalysis() {
         audioAnalysisRunning = false
-        stopRecording()
-        audioAnalysisThread?.interrupt()
+        activeRecorder?.stop()
         audioAnalysisThread = null
     }
 
@@ -401,31 +490,183 @@ class CallDetectionForegroundService : Service() {
      * Call this from the audio recording coroutine / thread inside the foreground service.
      * Never call it from JS — the whole point is that it runs without a React context.
      */
-    internal fun analyzeTranscript(transcript: String, chunkIndex: Int) {
+    internal fun analyzeTranscript(transcript: String, chunkIndex: Int, call: CallContext = currentCallContext()) {
         val result = TranscriptAnalyzer.analyze(transcript)
         Log.d(TAG, "analyzeTranscript chunk=$chunkIndex isScam=${result.isScam} category=${result.category} keyword=${result.matchedKeyword}")
         if (!result.isScam) return
+        onScamDetected(call, chunkIndex, result.category, result.score.toDouble(), transcript.take(200), SOURCE_DEVICE)
+    }
 
+    /**
+     * A transcript matched — on this phone ([SOURCE_DEVICE]) or on the server
+     * ([SOURCE_SERVER], already escalated on the backend; JS then only refreshes).
+     */
+    private fun onScamDetected(
+        call: CallContext,
+        chunkIndex: Int,
+        category: String?,
+        score: Double,
+        snippet: String?,
+        source: String,
+    ) {
+        // A queued chunk from an earlier call must not consume the current call's flag.
+        val sameCall = call.callStartedAt == callStartedAt
         // Escalate once per call. Debug injections (DEBUG_CHUNK_INDEX) always emit.
-        if (chunkIndex != DEBUG_CHUNK_INDEX && !transcriptEscalated.compareAndSet(false, true)) {
+        if (chunkIndex != DEBUG_CHUNK_INDEX && sameCall && !transcriptEscalated.compareAndSet(false, true)) {
             Log.d(TAG, "analyzeTranscript chunk=$chunkIndex: already escalated this call — not re-emitting")
             return
         }
         // HIGH reached: stop recording further chunks (Analyzer stop condition). The SMS
         // OTP monitor keeps running because it can still escalate to HIGHEST.
-        if (chunkIndex != DEBUG_CHUNK_INDEX) audioAnalysisRunning = false
+        if (chunkIndex != DEBUG_CHUNK_INDEX && sameCall) audioAnalysisRunning = false
+
+        // Warn the user on their own phone (Guardian service HIGH = BANNER_LOCAL + notification).
+        // Shown even if the app is foregrounded — the RN banner only reacts to OTP SMS on Android.
+        // On a slow CPU the match can arrive after hang-up (queued chunk): then only notify —
+        // an overlay would stay on screen with no call to clear it.
+        handler.post {
+            if (isMonitoringCall && sameCall) {
+                showWarningOverlay(R.string.scam_detected_title, R.string.scam_detected_body, skipIfForegrounded = false)
+            }
+            postScamDetectedNotification()
+        }
 
         val params = Arguments.createMap().apply {
             putString("riskLevel", "high")
-            putString("callerHash", hashPhoneNumber(pendingNumber ?: ""))
-            putString("callStartedAt", callStartedAt ?: nowIso())
+            putString("callerHash", call.callerHash)
+            putString("callStartedAt", call.callStartedAt)
             putString("detectedAt", nowIso())
-            putString("category", result.category)
-            putDouble("score", result.score.toDouble())
-            putString("transcriptSnippet", transcript.take(200))
+            putString("category", category)
+            putDouble("score", score)
+            putString("transcriptSnippet", snippet)
             putInt("chunkIndex", chunkIndex)
+            putString("source", source)
         }
         emitEvent(EVENT_RISK_ESCALATED, params)
+    }
+
+    // ── Server transcription ────────────────────────────────────────────────────
+    //
+    // Opt-in mode for phones too slow to transcribe in time (docs/server-transcription.md).
+    // Every failure falls back to transcribeAndAnalyze() for that chunk, so protection
+    // degrades to the on-device behaviour and never stops.
+
+    private fun openServerSession(session: ServerSession) {
+        serverExecutor.execute {
+            val result = serverClient.openSession(
+                session.id, session.call.callerHash, session.call.callStartedAt, Locale.getDefault().language,
+            )
+            if (result is ServerTranscriptionClient.OpenResult.Accepted) {
+                session.accepted = true
+                Log.i(TAG, "[server] session ${session.id} accepted")
+                startServerPoll(session)
+            } else {
+                Log.i(TAG, "[server] session ${session.id} refused ($result) — on-device for this call")
+            }
+        }
+    }
+
+    /** Routes a recorded chunk to the server session of its call, or to on-device Whisper. */
+    private fun processChunk(wavPath: String, chunkIndex: Int, call: CallContext, recordedAt: String) {
+        val session = serverSession
+        if (session == null || session.call.callStartedAt != call.callStartedAt) {
+            transcribeAndAnalyze(wavPath, chunkIndex, call)
+            return
+        }
+        session.pendingUploads.incrementAndGet()
+        serverExecutor.execute {
+            try {
+                uploadChunk(session, wavPath, chunkIndex, call, recordedAt)
+            } finally {
+                session.pendingUploads.decrementAndGet()
+            }
+        }
+    }
+
+    private fun uploadChunk(session: ServerSession, wavPath: String, chunkIndex: Int, call: CallContext, recordedAt: String) {
+        val wav = File(wavPath)
+        if (session.escalated) { wav.delete(); return }
+        if (!session.accepted || session.stopped) {
+            transcribeAndAnalyze(wavPath, chunkIndex, call)
+            return
+        }
+        val m4a = File(cacheDir, "audio_chunk_$chunkIndex.m4a")
+        val startedAt = System.currentTimeMillis()
+        if (!AacChunkEncoder.encode(wav, m4a)) {
+            transcribeAndAnalyze(wavPath, chunkIndex, call)
+            return
+        }
+        val encodedAt = System.currentTimeMillis()
+        val durationMs = (wav.length() - 44).coerceAtLeast(0) * 1_000 / (AudioChunkRecorder.SAMPLE_RATE * 2)
+        val result = serverClient.uploadChunk(session.id, chunkIndex, m4a, recordedAt, durationMs)
+        val encodeMs = encodedAt - startedAt
+        val uploadMs = System.currentTimeMillis() - encodedAt
+        val bytes = m4a.length()
+        // Debug builds keep a copy to inspect: adb pull /sdcard/Android/data/com.escronet/cache/
+        if (BuildConfig.DEBUG) externalCacheDir?.let { runCatching { m4a.copyTo(File(it, m4a.name), overwrite = true) } }
+        m4a.delete()
+        when (result) {
+            is ServerTranscriptionClient.UploadResult.Accepted -> {
+                Log.i(TAG, "[server] chunk $chunkIndex uploaded ($bytes B AAC, encode ${encodeMs} ms, upload ${uploadMs} ms) job=${result.jobId}")
+                wav.delete()
+            }
+            is ServerTranscriptionClient.UploadResult.Stop -> {
+                session.stopped = true
+                if (result.reason == "escalated") {
+                    // The poll picks up the escalation within a few seconds.
+                    Log.i(TAG, "[server] chunk $chunkIndex: session already escalated")
+                    wav.delete()
+                } else {
+                    Log.w(TAG, "[server] chunk $chunkIndex: stop (${result.code} ${result.reason}) — on-device from now on")
+                    transcribeAndAnalyze(wavPath, chunkIndex, call)
+                }
+            }
+            is ServerTranscriptionClient.UploadResult.Fallback -> {
+                Log.w(TAG, "[server] chunk $chunkIndex: upload failed (${result.code}) — transcribing on-device")
+                transcribeAndAnalyze(wavPath, chunkIndex, call)
+            }
+        }
+    }
+
+    /**
+     * Polls the session every [SERVER_POLL_MS] from acceptance until it escalates, or until
+     * the call has ended and every chunk is done (capped at [SERVER_POLL_AFTER_END_MS]).
+     * A match after hang-up still produces the notification; the backend has already
+     * updated the alert.
+     */
+    private fun startServerPoll(session: ServerSession) {
+        Thread {
+            try {
+                while (true) {
+                    Thread.sleep(SERVER_POLL_MS)
+                    val state = serverClient.getSession(session.id)
+                    if (state?.escalated == true) {
+                        session.escalated = true
+                        Log.i(TAG, "[server] session ${session.id} escalated: ${state.category} (lag ${state.lagSeconds}s)")
+                        onScamDetected(session.call, -1, state.category, state.score ?: 1.0, state.transcriptSnippet, SOURCE_SERVER)
+                        break
+                    }
+                    val endedAt = session.endedAtMs
+                    if (endedAt > 0) {
+                        val drained = state != null && state.lagSeconds == 0.0 && session.pendingUploads.get() == 0
+                        if (drained || System.currentTimeMillis() - endedAt > SERVER_POLL_AFTER_END_MS) break
+                    }
+                    if (session.stopped && endedAt == 0L && state?.status == "ended") break
+                }
+            } catch (_: InterruptedException) {
+            }
+            Log.d(TAG, "[server] poll stopped for ${session.id}")
+        }.also { it.name = "escronet-server-poll"; it.isDaemon = true; it.start() }
+    }
+
+    /** Called from onIdle(). Queued after the call's last upload, so no chunk is cut off. */
+    private fun endServerSession() {
+        val session = serverSession ?: return
+        serverSession = null
+        session.endedAtMs = System.currentTimeMillis()
+        serverExecutor.execute {
+            if (session.accepted) serverClient.endSession(session.id)
+        }
     }
 
     // ── SMS OTP detection ───────────────────────────────────────────────────────
@@ -513,13 +754,20 @@ class CallDetectionForegroundService : Service() {
     }
 
     private fun showOtpOverlay() {
+        // Foregrounded: the RN SmsOtpBanner shows instead (it listens for sms_otp_during_call).
+        showWarningOverlay(R.string.notification_otp_warning, R.string.notification_otp_body, skipIfForegrounded = true)
+    }
+
+    /**
+     * Red warning card drawn over any app (incl. the dialer) via SYSTEM_ALERT_WINDOW.
+     * Stays until the call ends (hideOtpOverlay() in onIdle). Main thread only.
+     */
+    private fun showWarningOverlay(titleRes: Int, bodyRes: Int, skipIfForegrounded: Boolean) {
         val canDraw = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) Settings.canDrawOverlays(this) else true
         val foregrounded = isAppForegrounded()
-        Log.d(TAG, "showOtpOverlay: overlayView=${overlayView != null} canDrawOverlays=$canDraw foregrounded=$foregrounded")
+        Log.d(TAG, "showWarningOverlay: overlayView=${overlayView != null} canDrawOverlays=$canDraw foregrounded=$foregrounded")
         if (overlayView != null) return
-        if (!canDraw || foregrounded) {
-            return // Foregrounded: RN SmsOtpBanner handles it; no permission: skip overlay
-        }
+        if (!canDraw || (skipIfForegrounded && foregrounded)) return
 
         val dp = resources.displayMetrics.density
         val dm = resources.displayMetrics
@@ -548,7 +796,7 @@ class CallDetectionForegroundService : Service() {
         })
 
         root.addView(TextView(this).apply {
-            text = getString(R.string.notification_otp_warning)
+            text = getString(titleRes)
             textSize = 18f
             setTextColor(Color.WHITE)
             typeface = Typeface.DEFAULT_BOLD
@@ -558,7 +806,7 @@ class CallDetectionForegroundService : Service() {
         })
 
         root.addView(TextView(this).apply {
-            text = getString(R.string.notification_otp_body)
+            text = getString(bodyRes)
             textSize = 14f
             setTextColor(Color.parseColor("#FFCDD2"))
             gravity = Gravity.CENTER
@@ -661,6 +909,25 @@ class CallDetectionForegroundService : Service() {
                             Log.i(TAG, "DEBUG_STOP_RECORDING: WAV saved at ${path ?: "(failed)"}")
                         }.also { it.name = "debug-stop-recording"; it.isDaemon = true; it.start() }
                     }
+                    DEBUG_ACTION_FEED_WAV -> {
+                        // Use WAV files (16 kHz mono PCM16) instead of the mic, one per chunk, in
+                        // name order — tests the full pipeline on an emulator without speaking.
+                        // adb push samples/. /sdcard/Android/data/com.escronet/files/feed/
+                        // adb shell am broadcast -a com.escronet.DEBUG_FEED_WAV -p com.escronet
+                        val dir = intent.getStringExtra("dir")?.let { File(it) }
+                            ?: File(getExternalFilesDir(null), "feed")
+                        val files = dir.listFiles { f -> f.extension == "wav" }?.sortedBy { it.name }.orEmpty()
+                        debugFeed.clear()
+                        debugFeed.addAll(files)
+                        Log.i(TAG, "DEBUG_FEED_WAV: ${files.size} file(s) from $dir: ${files.joinToString { it.name }}")
+                    }
+                    DEBUG_ACTION_SERVER_TRANSCRIPTION -> {
+                        // adb shell am broadcast -a com.escronet.DEBUG_SERVER_TRANSCRIPTION --ez enabled true -p com.escronet
+                        val enabled = intent.getBooleanExtra("enabled", true)
+                        getSharedPreferences(AnalyzerControlModule.PREFS_NAME, Context.MODE_PRIVATE).edit()
+                            .putBoolean(AnalyzerControlModule.KEY_SERVER_TRANSCRIPTION, enabled).apply()
+                        Log.i(TAG, "DEBUG_SERVER_TRANSCRIPTION: enabled=$enabled")
+                    }
                     DEBUG_ACTION_TRANSCRIBE -> {
                         // Step 3: run Whisper on the last saved WAV and log the transcript.
                         // adb shell am broadcast -a com.escronet.DEBUG_TRANSCRIBE -p com.escronet
@@ -682,6 +949,8 @@ class CallDetectionForegroundService : Service() {
             addAction(DEBUG_ACTION_START_RECORDING)
             addAction(DEBUG_ACTION_STOP_RECORDING)
             addAction(DEBUG_ACTION_TRANSCRIBE)
+            addAction(DEBUG_ACTION_FEED_WAV)
+            addAction(DEBUG_ACTION_SERVER_TRANSCRIPTION)
         }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             registerReceiver(receiver, filter, RECEIVER_EXPORTED)
@@ -777,6 +1046,7 @@ class CallDetectionForegroundService : Service() {
         const val TAG = "CallDetectionSvc"
         const val FOREGROUND_NOTIF_ID = 1001
         const val ALERT_NOTIF_ID = 1002
+        const val SCAM_NOTIF_ID = 1003
         const val MONITOR_CHANNEL_ID = "call_monitoring"
         const val ALERT_CHANNEL_ID = "call_alerts"
         const val ALERT_TRIGGER_SECONDS = 7
@@ -799,5 +1069,11 @@ class CallDetectionForegroundService : Service() {
         const val DEBUG_ACTION_START_RECORDING = "com.escronet.DEBUG_START_RECORDING"
         const val DEBUG_ACTION_STOP_RECORDING = "com.escronet.DEBUG_STOP_RECORDING"
         const val DEBUG_ACTION_TRANSCRIBE = "com.escronet.DEBUG_TRANSCRIBE"
+        const val DEBUG_ACTION_FEED_WAV = "com.escronet.DEBUG_FEED_WAV"
+        const val DEBUG_ACTION_SERVER_TRANSCRIPTION = "com.escronet.DEBUG_SERVER_TRANSCRIPTION"
+        const val SOURCE_DEVICE = "device"
+        const val SOURCE_SERVER = "server"
+        const val SERVER_POLL_MS = 3_000L
+        const val SERVER_POLL_AFTER_END_MS = 60_000L
     }
 }

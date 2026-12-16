@@ -17,6 +17,9 @@ export interface IOSCallKitModule {
 
 export interface AnalyzerControlModule {
   setEnabled(enabled: boolean): Promise<void>;
+  /** Mirror the server transcription opt-in to the native service (applies from the next call). */
+  setServerTranscription(enabled: boolean): Promise<void>;
+  isServerTranscriptionEnabled(): Promise<boolean>;
 }
 
 export interface PhoneStateModule {

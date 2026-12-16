@@ -9,6 +9,7 @@ Escronet is an on-device scam call prevention platform. It detects calls from un
 | Mobile app   | `apps/mobile/`     | React Native 0.76, Kotlin, whisper.cpp  |
 | Backend API  | `apps/backend/`    | NestJS, TypeORM, PostgreSQL, tRPC       |
 | Shared types | `packages/shared/` | tRPC router, Zod contracts              |
+| Transcriber  | `apps/transcriber/`| Python, faster-whisper, Postgres queue (opt-in server transcription; not a pnpm package) |
 
 Package manager: **pnpm 9** with workspaces. Never use `npm` or `yarn`.
 
@@ -27,6 +28,10 @@ pnpm --filter @escronet/backend build              # Compile NestJS
 pnpm typecheck
 pnpm lint
 
+# Database migrations (apps/backend) — schema changes only via migrations, synchronize is off
+pnpm --filter @escronet/backend migration:generate src/database/migrations/<Name>
+pnpm --filter @escronet/backend migration:run      # also runs automatically on backend start
+
 # Kotlin compile check — always use this to verify native Android changes
 cd apps/mobile/android && ./gradlew app:compileDebugKotlin
 ```
@@ -44,7 +49,7 @@ cd apps/mobile/android && ./gradlew app:compileDebugKotlin
 All entities should extend from `BaseEntity` in `apps/backend/src/entities/base.entity.ts` to ensure consistent ID and timestamp fields.
 All entities should have a corresponding repository in `apps/backend/src/repositories/` that extends `BaseRepository` for common DB operations.
 All entities must have a corresponding service in `apps/backend/src/modules/` that implements business logic and is injected into controllers for API handling.
-All entities must be registered in the `TypeOrmModule` imports of `apps/backend/src/app.module.ts` to be recognized by TypeORM.
+All entities must be registered in `ENTITIES` in `apps/backend/src/database/database.config.ts` to be recognized by TypeORM, and every schema change needs a migration in `apps/backend/src/database/migrations/` (see [docs/backend.md](docs/backend.md#migrations)).
 All entities must have a corresponding zod schema in `packages/shared/src/schemas/` for validation and type inference across the codebase and these schemas should be used in the tRPC router for input validation and output typing to ensure consistency and type safety across the application.
 All entities must have a implementing interface that will be used for type safety across the codebase. For example, `User` entity should have a corresponding `IUser` interface in `packages/shared/src/interfaces/`, all these interfaces should be inferred from the zod schema to ensure consistency.
 
@@ -70,6 +75,7 @@ All tRPC handlers must implement entry point functions with only 1 paramater (in
 - [Push Notifications](docs/push-notifications.md) — FCM v22 modular API, Android channel requirements, notification tap navigation, foreground refresh, iOS APNs migration path
 - [Authentication](docs/auth.md) — EC P-256 device identity, Firebase Custom Auth flow, `waitForInitialAuthState` pattern, iOS migration notes, setup checklist
 - [SMS OTP Banner](docs/sms-otp-banner.md) — OTP detection heuristic, Android overlay implementation, permissions, iOS limitations and alternatives
+- [Server transcription](docs/server-transcription.md) — opt-in cloud transcription for slow phones: device performance tiers, consent, Postgres job queue, GPU worker, privacy and legal copy changes (draft)
 
 #UI
 

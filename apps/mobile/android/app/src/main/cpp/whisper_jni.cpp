@@ -2,6 +2,8 @@
 #include <string>
 #include <vector>
 #include <cstdio>
+#include <algorithm>
+#include <thread>
 #include <android/log.h>
 #include "whisper.h"
 
@@ -74,7 +76,9 @@ Java_com_escronet_WhisperTranscriber_nativeTranscribe(
         params.print_timestamps = false;
         params.translate        = false;
         params.language         = lang;  // "auto", "ro", "ru", "en"
-        params.n_threads        = 1;
+        // Use up to 4 threads: typical phones have 4 "big" cores; more threads land on
+        // little cores and slow the whole decode down.
+        params.n_threads        = (int)std::min(4u, std::max(1u, std::thread::hardware_concurrency()));
         params.no_context       = true;
         params.single_segment   = false;
 

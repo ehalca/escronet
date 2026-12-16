@@ -1,0 +1,34 @@
+{
+  "$comment": "Scam phrase patterns shared by the backend analyzer (packages/shared/src/analyzer) and, later, the Android TranscriptAnalyzer. ICU/Java regex syntax, matched case-insensitively with Unicode-aware \\b and \\w. First matching group wins. Keep in sync with TranscriptAnalyzer.kt until it loads this file: node packages/shared/scripts/check-scam-patterns.mjs",
+  "version": 1,
+  "groups": [
+    {
+      "category": "SMS_CODE_REQUEST",
+      "pattern": "\\b((?:codes?|cod\\w*|код\\w*|подтвержд\\w*|confirmation|verification|verificare|confirmare)[\\s,.:\\-–]{1,4}(?:(?:is|este|это|—)[\\s,.:\\-–]{1,3})?(?:\\d[\\s,.\\-–]{0,3}){4,})"
+    },
+    {
+      "category": "SMS_CODE_REQUEST",
+      "pattern": "\\b(otp|one[- ]?time[- ]?(password|passcode|code)|passcode|verification[- ]?code|access[- ]?code|security[- ]?code|login[- ]?code|auth(?:entication)?[- ]?code|give\\s+(?:me|us)\\s+(?:the\\s+)?code|send\\s+(?:me\\s+)?(?:the\\s+)?code|tell\\s+(?:me\\s+)?(?:the\\s+)?code|read\\s+(?:me\\s+)?(?:the\\s+)?code|codul\\s+de\\s+verificare|cod\\s+de\\s+acces|spune(?:ți)?\\s+(?:mi\\s+)?codul|trimite(?:ți)?\\s+codul|дайте?\\s+код|скажите?\\s+код|сообщите?\\s+код|назовите?\\s+код|ваш\\s+код|одноразов\\w+\\s+код|пин[- ]?код|код[- ]?подтвержден\\w*)\\b"
+    },
+    {
+      "category": "CREDENTIAL_REQUEST",
+      "pattern": "\\b(password|parola|parolă|pin\\b|login\\s+credentials|parola\\s+contului|данные[- ]?входа|учетные[- ]?данные|пароль)\\b"
+    },
+    {
+      "category": "BANK_IMPERSONATION",
+      "pattern": "\\b(card\\s+number|numărul\\s+(?:de\\s+)?card|numărul\\s+cardului|cvv|cvc|expiry\\s+date|data\\s+expirăr\\w*|cont(?:ul)?\\s+bancar|bank\\s+account|iban|wire\\s+transfer|virament\\s+bancar|trimite(?:ți)?\\s+bani|send\\s+(?:the\\s+)?money|номер\\s+карт\\w*|реквизит\\w*|переведите|отправьте\\s+деньги)\\b"
+    },
+    {
+      "category": "TECH_SUPPORT",
+      "pattern": "\\b(remote\\s+access|teamviewer|anydesk|screen\\s+shar(?:e|ing)|allow\\s+(?:us|me)\\s+(?:to\\s+)?access|acces\\s+de\\s+la\\s+distanță|acces\\s+remote|удаленный\\s+доступ|предоставьте\\s+доступ|установите\\s+программ\\w*)\\b"
+    },
+    {
+      "category": "FAKE_TICKET",
+      "pattern": "\\b(you(?:'ve)?\\s+won|lottery\\s+winner|claim\\s+(?:your\\s+)?(?:prize|reward)|câștigat\\s+(?:un\\s+)?premiu|ridicați\\s+premiul|выиграли?\\s+(?:приз|лотерею)|получите?\\s+(?:свой\\s+)?приз)\\b"
+    },
+    {
+      "category": "FAKE_DELIVERY",
+      "pattern": "\\b(package\\s+(?:is\\s+)?hold|confirm\\s+(?:your\\s+)?(?:address|delivery)|taxă\\s+vamală|dosar\\s+vamal|confirm(?:ați)?\\s+adresa|задержан\\w*\\s+посылк\\w*|таможн\\w*\\s+сбор|подтвердите?\\s+адрес)\\b"
+    }
+  ]
+}

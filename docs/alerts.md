@@ -50,8 +50,11 @@ If `call_ended` can't reach JS (app backgrounded or killed), the alert is closed
 | `detected_at`    | timestamptz  | no       | When the alert was created                                 |
 | `status`         | varchar(16)  | no       | `"active"` (default) or `"hung"`                          |
 | `hung_at`        | timestamptz  | yes      | Set by backend when status changes to `"hung"`             |
+| `call_session_id`| uuid         | yes      | Server transcription session of the call; unique           |
 | `created_at`     | timestamptz  | no       | BaseEntity                                                  |
 | `updated_at`     | timestamptz  | no       | BaseEntity                                                  |
+
+`POST /api/v1/alerts` is idempotent on `callSessionId`: when an alert for that session already exists, the existing alert is returned. The phone's 30 s threshold alert and an escalation from the [server transcription](server-transcription.md) worker can both try to create it, in either order, and end up with one alert.
 
 `callDuration` is the number of seconds the call had been running when the alert was created (typically 30). It is used to reconstruct `callStartedAt` when that field is null (see Duration display below).
 

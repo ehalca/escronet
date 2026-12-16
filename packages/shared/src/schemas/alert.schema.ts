@@ -28,6 +28,10 @@ export const CreateAlertInputSchema = z.object({
   callDuration: z.number().int().min(0).optional(),
   detectedAt: z.string().datetime(),
   callStartedAt: z.string().datetime().optional(),
+  // Phone-generated id of the monitored call. Makes creation idempotent: a second
+  // create with the same id (JS threshold handler vs server-side transcription)
+  // returns the existing alert.
+  callSessionId: z.string().uuid().optional(),
 });
 
 export const AlertRecordSchema = z.object({

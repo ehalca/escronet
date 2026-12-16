@@ -146,6 +146,12 @@ tasks.register("downloadWhisperModel") {
 tasks.named("preBuild") { dependsOn("checkWhisperSources", "downloadWhisperModel") }
 
 android {
+    kotlinOptions {
+        // firebase-auth 24 (used natively by ServerTranscriptionClient) ships Kotlin 2.3
+        // metadata; this project compiles with Kotlin 1.9. We only call its Java API, so
+        // skip the metadata version check. Remove when the project moves to Kotlin 2.x.
+        freeCompilerArgs += ["-Xskip-metadata-version-check"]
+    }
     ndkVersion rootProject.ext.ndkVersion
     buildToolsVersion rootProject.ext.buildToolsVersion
     compileSdk rootProject.ext.compileSdkVersion
@@ -204,6 +210,12 @@ dependencies {
 
     // Bundle MLKit barcode scanner so it doesn't need a Play Services dynamic download
     implementation("com.google.mlkit:barcode-scanning:17.3.0")
+
+    // ServerTranscriptionClient reads the Firebase ID token natively. RN Firebase declares
+    // firebase-auth as `implementation`, so it isn't on our compile classpath. Keep the BoM
+    // in step with @react-native-firebase/app's package.json → sdkVersions.android.firebase.
+    implementation platform("com.google.firebase:firebase-bom:34.14.0")
+    implementation "com.google.firebase:firebase-auth"
 
     if (hermesEnabled.toBoolean()) {
         implementation("com.facebook.react:hermes-android")

@@ -44,6 +44,10 @@ export class Alert extends BaseEntity {
   @Column({ name: "hung_at", type: "timestamptz", nullable: true })
   hungAt!: Date | null;
 
+  /** Phone-generated id of the monitored call; links server-side transcription results. */
+  @Column({ name: "call_session_id", type: "uuid", nullable: true, unique: true })
+  callSessionId!: string | null;
+
   @OneToMany(() => AlertNotification, (n) => n.alert)
   notifications!: AlertNotification[];
 

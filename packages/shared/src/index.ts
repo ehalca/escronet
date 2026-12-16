@@ -107,5 +107,55 @@ export type {
 } from "./schemas/report.schema";
 export type { IReport } from "./interfaces/report.interface";
 
+export {
+  TranscriptionLanguageSchema,
+  TranscriptionSessionStatusSchema,
+  TranscriptionJobStatusSchema,
+  TranscriptionAudioFormatSchema,
+  DeviceTierSchema,
+  TranscriptionSessionRecordSchema,
+  TranscriptionJobRecordSchema,
+  OpenTranscriptionSessionInputSchema,
+  UploadTranscriptionChunkInputSchema,
+  UploadTranscriptionChunkResponseSchema,
+  TranscriptionSessionStateSchema,
+  UpdateServerTranscriptionInputSchema,
+  UpdateDevicePerformanceInputSchema,
+  OpenTranscriptionSessionResponseSchema,
+  ServerTranscriptionSettingsSchema,
+  TranscriptionQueueHealthSchema,
+} from "./schemas/transcription.schema";
+export type {
+  TranscriptionLanguage,
+  TranscriptionSessionStatus,
+  TranscriptionJobStatus,
+  TranscriptionAudioFormat,
+  DeviceTier,
+  TranscriptionSessionRecord,
+  TranscriptionJobRecord,
+  OpenTranscriptionSessionInput,
+  UploadTranscriptionChunkInput,
+  UploadTranscriptionChunkResponse,
+  TranscriptionSessionState,
+  UpdateServerTranscriptionInput,
+  UpdateDevicePerformanceInput,
+  OpenTranscriptionSessionResponse,
+  ServerTranscriptionSettings,
+  TranscriptionQueueHealth,
+} from "./schemas/transcription.schema";
+export type {
+  ITranscriptionSession,
+  ITranscriptionJob,
+  ITranscriptionSessionState,
+} from "./interfaces/transcription.interface";
+
+export {
+  analyzeTranscript,
+  compileIcuPattern,
+  maskedSnippet,
+  SCAM_PATTERNS_VERSION,
+} from "./analyzer/scam-analyzer";
+export type { ScamAnalysis } from "./analyzer/scam-analyzer";
+
 export { createApiClient } from "./api/client";
 export type { ApiClient } from "./api/client";

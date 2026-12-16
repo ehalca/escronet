@@ -1,7 +1,7 @@
 import { Injectable, Logger, NotFoundException, OnModuleDestroy } from "@nestjs/common";
 import { Cron, CronExpression } from "@nestjs/schedule";
 import { InjectRepository } from "@nestjs/typeorm";
-import { In, LessThan, Repository } from "typeorm";
+import { In, LessThan, QueryFailedError, Repository } from "typeorm";
 import { Alert } from "../../entities/alert.entity";
 import { AlertNotification } from "../../entities/alert-notification.entity";
 import { GuardianRelation } from "../../entities/guardian-relation.entity";
@@ -77,6 +77,19 @@ export class AlertsService implements OnModuleDestroy {
       `[createAlert] user=${userId} callerHash=${input.callerHash} riskLevel=${input.riskLevel} duration=${input.callDuration ?? "?"} detectedAt=${input.detectedAt}`,
     );
 
+    // Idempotent per call: the phone's threshold handler and server-side transcription
+    // may both create the alert for the same callSessionId.
+    if (input.callSessionId) {
+      const existing = await this.alertRepo.findOne({
+        where: { callSessionId: input.callSessionId, userId },
+        select: ["id"],
+      });
+      if (existing) {
+        this.logger.log(`[createAlert] callSession=${input.callSessionId} already has alert ${existing.id}`);
+        return { alertId: existing.id, notificationsDispatched: 0 };
+      }
+    }
+
     const alert = this.alertRepo.create({
       userId,
       callerHash: input.callerHash,
@@ -88,8 +101,21 @@ export class AlertsService implements OnModuleDestroy {
       callStartedAt: input.callStartedAt ? new Date(input.callStartedAt) : null,
       detectedAt: new Date(input.detectedAt),
       status: "active",
+      callSessionId: input.callSessionId ?? null,
     });
-    await this.alertRepo.save(alert);
+    try {
+      await this.alertRepo.save(alert);
+    } catch (err) {
+      // Lost a race with a concurrent create for the same call (unique call_session_id).
+      if (input.callSessionId && err instanceof QueryFailedError && (err.driverError as { code?: string })?.code === "23505") {
+        const existing = await this.alertRepo.findOneOrFail({
+          where: { callSessionId: input.callSessionId, userId },
+          select: ["id"],
+        });
+        return { alertId: existing.id, notificationsDispatched: 0 };
+      }
+      throw err;
+    }
     this.logger.log(`[createAlert] alert saved id=${alert.id}`);
 
     const relations = await this.relationRepo.find({ where: { userId } });

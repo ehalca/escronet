@@ -19,6 +19,11 @@ set(BUILD_SHARED_LIBS OFF CACHE BOOL "" FORCE)
 # (e.g. AVX-512 on the dev box) but runs on the device/emulator which may not have them.
 set(GGML_NATIVE OFF CACHE BOOL "" FORCE)
 
+# Always optimise inference code, even in debug APKs. AGP builds native code with
+# CMAKE_BUILD_TYPE=Debug (-O0) for debug variants, which makes whisper.cpp 10-50x slower:
+# a 6 s clip took >2 min on a Snapdragon 636. Must come before ggml is added below.
+add_compile_options(-O3 -DNDEBUG)
+
 include(FetchContent)
 FetchContent_Declare(ggml SOURCE_DIR ${WHISPER_SRC}/ggml)
 FetchContent_MakeAvailable(ggml)
@@ -41,12 +46,13 @@ target_include_directories(whisper_jni PRIVATE
     ${WHISPER_SRC}/ggml/src/ggml-cpu
 )
 
-# Match the official whisper.android example: fp16 NEON on arm64, NEON-VFPv4 on v7a.
-# x86_64 (emulator) gets no special flags — scalar fallback only.
-if(${ANDROID_ABI} STREQUAL "arm64-v8a")
-    target_compile_options(whisper_jni PRIVATE -march=armv8.2-a+fp16)
-    target_compile_options(ggml        PRIVATE -march=armv8.2-a+fp16)
-elseif(${ANDROID_ABI} STREQUAL "armeabi-v7a")
+# arm64-v8a: baseline ARMv8.0 (NEON is always present). Do NOT add -march=armv8.2-a+fp16
+# (as the whisper.android example does): many supported phones are ARMv8.0 — e.g. Snapdragon
+# 625/636/660 (Cortex-A53/A73) report no fphp/asimdhp — and fp16 instructions SIGILL there.
+# A faster fp16 build would need runtime CPU dispatch (GGML_CPU_ALL_VARIANTS + dynamic
+# backends), which we avoid because of the static-link setup above.
+# armeabi-v7a: NEON-VFPv4. x86_64 (emulator): no special flags — scalar fallback only.
+if(${ANDROID_ABI} STREQUAL "armeabi-v7a")
     target_compile_options(whisper_jni PRIVATE -mfpu=neon-vfpv4)
     target_compile_options(ggml        PRIVATE -mfpu=neon-vfpv4)
 endif()

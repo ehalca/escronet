@@ -57,7 +57,8 @@ Call detection is native-only. Don't add a JS call detection layer or use notife
 
 - `init(context)` copies the model from APK assets to `cacheDir/whisper_ggml_tiny.bin` on first run, then loads it with `nativeInit`. Calling it again is a no-op.
 - `transcribe(wavPath, language = "auto")` returns the transcript or `""` on failure. Whisper auto-detects the language. Pass `"ro"`, `"ru"` or `"en"` to force one.
-- Native side (`whisper_jni.cpp`): greedy sampling, `n_threads = 1`.
+- Native side (`whisper_jni.cpp`): greedy sampling, `n_threads = min(4, CPU cores)`.
+- Speed: Whisper always encodes a fixed 30 s window, so each chunk costs about the same whatever its length. On a Snapdragon 636 (Redmi Note 5, 2018) that's ~13 s per chunk, just under the 15 s chunk length. Chunks are transcribed **one at a time** on a single-thread executor (the whisper context isn't thread-safe), so a slower device builds a queue instead of crashing.
 
 ### Analysis — `TranscriptAnalyzer`
 
@@ -79,6 +80,7 @@ Detection is deliberately broad: a single match flags the call. False positives 
 - `startAudioAnalysis()` runs once the 30s threshold is reached (`emitGuardianThreshold`). It runs on the `escronet-audio-analysis` thread until the call ends.
 - Each iteration: `startRecording(n)`, wait up to 15s (checking every 200 ms for the call ending), `stopRecording()`, then `transcribeAndAnalyze(wav, n)` on a separate thread so the next chunk records while the previous one is transcribed.
 - `startRecording` / `stopRecording` / `transcribeAndAnalyze` are the only entry points to the pipeline. The debug commands below use them too.
+- **Server transcription** (opt-in, [server-transcription.md](server-transcription.md)): when `server_transcription_enabled` is set in `escronet_prefs`, each chunk goes through `processChunk()` instead: `AacChunkEncoder` → `ServerTranscriptionClient` upload on the `escronet-server-tx` executor, with `transcribeAndAnalyze()` as the per-chunk fallback. A poll thread turns a server match into the same local warning; `risk_escalated` then carries `source: "server"` and JS only refreshes the list.
 - On a match, `analyzeTranscript()` emits `risk_escalated`:
 
 | Field | Value |
@@ -89,7 +91,15 @@ Detection is deliberately broad: a single match flags the call. False positives 
 | `category` | `TranscriptAnalyzer` category |
 | `score` | `1.0` |
 | `transcriptSnippet` | First 200 chars of the chunk transcript |
-| `chunkIndex` | Chunk number (`DEBUG_CHUNK_INDEX = -99` for `DEBUG_ANALYZE`) |
+| `chunkIndex` | Chunk number (`DEBUG_CHUNK_INDEX = -99` for `DEBUG_ANALYZE`, `-1` for a server match) |
+| `source` | `"device"` or `"server"` |
+
+**Local warning.** On the first match the service also shows the red overlay banner «Обнаружен мошеннический звонок» / "Scam call detected" over the call screen (the same `SYSTEM_ALERT_WINDOW` card as the OTP warning, via `showWarningOverlay()`; it stays until the call ends). It also posts a high-priority notification (`SCAM_NOTIF_ID`). If the match is only transcribed after hang-up, only the notification is posted.
+
+**Late results.** On slow CPUs, transcription can lag behind the call by minutes. Each queued chunk therefore carries its own `CallContext` (callerHash plus callStartedAt), captured when it is queued. The `risk_escalated` payload for a late match identifies the call the chunk was recorded in. JS (`callEventService.ts`) handles it as follows:
+- It sends `updateRisk` to the ended call's alert, matched on `callStartedAt`.
+- It drops results from older calls while another call is live.
+- If the ended call had no alert, it creates one and closes it right away (`hung`).
 
 **One escalation per call.** The first match sets `transcriptEscalated` (reset when a new monitored call starts) and stops the audio loop. Later matches, including from chunks already being transcribed, are logged and dropped. The SMS OTP monitor keeps running because it can still raise the call to `highest`. `DEBUG_ANALYZE` injections bypass the guard.
 
@@ -145,7 +155,8 @@ The manifest declares `foregroundServiceType="microphone|specialUse"`, but the s
 
 - `BUILD_SHARED_LIBS OFF`: all ggml libraries are linked statically into `whisper_jni`. A separately loaded `libggml-cpu.so` failed backend registration on x86_64 at runtime.
 - `GGML_NATIVE OFF`: otherwise `-march=native` picks up the build machine's CPU features (e.g. AVX-512) and crashes on the device or emulator.
-- `arm64-v8a` gets `-march=armv8.2-a+fp16`, `armeabi-v7a` gets `-mfpu=neon-vfpv4`, and `x86_64` (emulator) uses the scalar fallback, so transcription is slow there.
+- `add_compile_options(-O3 -DNDEBUG)`: AGP builds native code for debug APKs with `CMAKE_BUILD_TYPE=Debug` (`-O0`), which made a 6 s clip take over 2 minutes on a real phone.
+- `arm64-v8a` targets baseline **ARMv8.0**. Don't add `-march=armv8.2-a+fp16` (the official whisper.android example does): ARMv8.0 phones such as Snapdragon 625/636/660 don't support fp16 instructions and crash with SIGILL. `armeabi-v7a` gets `-mfpu=neon-vfpv4`, and `x86_64` (emulator) uses the scalar fallback, so transcription is slow there.
 
 ### Setup
 
@@ -195,6 +206,21 @@ adb shell am broadcast -a com.escronet.DEBUG_SIMULATE_CALL -p com.escronet
 adb shell am broadcast -a com.escronet.DEBUG_START_RECORDING -p com.escronet
 adb shell am broadcast -a com.escronet.DEBUG_STOP_RECORDING -p com.escronet
 adb shell am broadcast -a com.escronet.DEBUG_TRANSCRIBE -p com.escronet
+
+# Use WAV files (16 kHz mono PCM16) instead of the mic, one per chunk in name order.
+# Loaded into memory: re-send after an app restart. (Git Bash: export MSYS_NO_PATHCONV=1)
+adb push 1_scam.wav /sdcard/Android/data/com.escronet/files/feed/1_scam.wav
+adb shell am broadcast -a com.escronet.DEBUG_FEED_WAV -p com.escronet
+
+# Turn the server transcription flag on/off without the settings UI
+adb shell am broadcast -a com.escronet.DEBUG_SERVER_TRANSCRIPTION --ez enabled true -p com.escronet
 ```
 
-Watch the output with `adb logcat -s CallDetectionSvc AudioChunkRecorder WhisperTranscriber`. In debug builds `AudioChunkRecorder` also copies each WAV to `externalCacheDir` and logs an `adb pull` command so you can listen to it.
+End-to-end test on the emulator, with a real (emulated) call so the whole lifecycle runs. Use a number that isn't in the contacts:
+
+```bash
+adb emu gsm call 0711223344 && adb emu gsm accept 0711223344   # chunks start at 30 s
+adb emu gsm cancel 0711223344                                  # hang up
+```
+
+Watch the output with `adb logcat -s CallDetectionSvc AudioChunkRecorder WhisperTranscriber ServerTranscription`. In debug builds each uploaded `.m4a` is also copied to `externalCacheDir`. In debug builds `AudioChunkRecorder` also copies each WAV to `externalCacheDir` and logs an `adb pull` command so you can listen to it.

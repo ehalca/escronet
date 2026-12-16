@@ -4,13 +4,7 @@ import { ConfigModule, ConfigService } from "@nestjs/config";
 import { ScheduleModule } from "@nestjs/schedule";
 import { TerminusModule } from "@nestjs/terminus";
 import { TypeOrmModule } from "@nestjs/typeorm";
-import { Alert } from "./entities/alert.entity";
-import { AlertNotification } from "./entities/alert-notification.entity";
-import { Caller } from "./entities/caller.entity";
-import { GuardianLink } from "./entities/guardian-link.entity";
-import { GuardianRelation } from "./entities/guardian-relation.entity";
-import { Report } from "./entities/report.entity";
-import { User } from "./entities/user.entity";
+import { buildDataSourceOptions } from "./database/database.config";
 import { AlertsModule } from "./modules/alerts/alerts.module";
 import { AuthModule } from "./modules/auth/auth.module";
 import { CallersModule } from "./modules/callers/callers.module";
@@ -21,6 +15,7 @@ import { GuardiansModule } from "./modules/guardians/guardians.module";
 import { AccountModule } from "./modules/account/account.module";
 import { ReportsModule } from "./modules/reports/reports.module";
 import { StatsModule } from "./modules/stats/stats.module";
+import { TranscriptionModule } from "./modules/transcription/transcription.module";
 import { FirebaseAuthGuard } from "./common/auth.guard";
 import { HealthController } from "./controllers/health.controller";
 
@@ -30,19 +25,8 @@ import { HealthController } from "./controllers/health.controller";
     ScheduleModule.forRoot(),
     TypeOrmModule.forRootAsync({
       inject: [ConfigService],
-      useFactory: (config: ConfigService) => {
-        const isProd = config.get<string>("RUNNING_MODE", "dev") === "prod";
-        return {
-          type: "postgres",
-          host: config.get<string>("DB_HOST", "localhost"),
-          port: Number(config.get<string>("DB_PORT", "5432")),
-          username: config.get<string>("DB_USER", "escronet"),
-          password: config.get<string>("DB_PASSWORD", "escronet"),
-          database: config.get<string>("DB_NAME", "escronet"),
-          synchronize: !isProd,
-          entities: [Alert, AlertNotification, Caller, GuardianLink, GuardianRelation, Report, User],
-        };
-      },
+      useFactory: (config: ConfigService) =>
+        buildDataSourceOptions((key, fallback) => config.get<string>(key, fallback)),
     }),
     TerminusModule,
     AlertsModule,
@@ -55,6 +39,7 @@ import { HealthController } from "./controllers/health.controller";
     AccountModule,
     ReportsModule,
     StatsModule,
+    TranscriptionModule,
   ],
   controllers: [HealthController],
   providers: [

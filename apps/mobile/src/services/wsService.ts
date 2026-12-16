@@ -4,7 +4,7 @@ import { DeviceEventEmitter } from "react-native";
 import { ALERT_LIST_CHANGED_EVENT } from "./callEventService";
 
 const WS_BASE_URL = __DEV__
-  ? "http://10.0.2.2:3010"
+  ? "http://localhost:3010" // via adb reverse, see api.ts
   : "https://api.escronet.com";
 
 let socket: Socket | null = null;

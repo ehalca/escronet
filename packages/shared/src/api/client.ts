@@ -22,6 +22,16 @@ import {
   ListGuardedUsersResponseSchema,
 } from "../schemas/guardian.schema";
 import { CreateReportResponseSchema } from "../schemas/report.schema";
+import {
+  OpenTranscriptionSessionResponseSchema,
+  ServerTranscriptionSettingsSchema,
+  TranscriptionSessionStateSchema,
+} from "../schemas/transcription.schema";
+import type {
+  OpenTranscriptionSessionInput,
+  UpdateDevicePerformanceInput,
+  UpdateServerTranscriptionInput,
+} from "../schemas/transcription.schema";
 import type { CreateReportInput } from "../schemas/report.schema";
 
 const PingResponseSchema = z.object({
@@ -170,6 +180,22 @@ export function createApiClient(
     reports: {
       create: (body: CreateReportInput, opts?: Pick<CallOpts, "version">) =>
         call(baseUrl, "POST", "/reports", CreateReportResponseSchema, t, { ...opts, body }),
+    },
+    // Server-side transcription (docs/server-transcription.md). The chunk upload is
+    // multipart and made by the Android service directly, so it is not exposed here.
+    transcription: {
+      getSettings: (opts?: Pick<CallOpts, "version">) =>
+        call(baseUrl, "GET", "/account/server-transcription", ServerTranscriptionSettingsSchema, t, opts),
+      updateSettings: (body: UpdateServerTranscriptionInput, opts?: Pick<CallOpts, "version">) =>
+        call(baseUrl, "PUT", "/account/server-transcription", ServerTranscriptionSettingsSchema, t, { ...opts, body }),
+      reportDevicePerformance: (body: UpdateDevicePerformanceInput, opts?: Pick<CallOpts, "version">) =>
+        call(baseUrl, "PUT", "/account/device-performance", z.void(), t, { ...opts, body }),
+      openSession: (body: OpenTranscriptionSessionInput, opts?: Pick<CallOpts, "version">) =>
+        call(baseUrl, "POST", "/transcription/sessions", OpenTranscriptionSessionResponseSchema, t, { ...opts, body }),
+      getSession: (id: string, opts?: Pick<CallOpts, "version">) =>
+        call(baseUrl, "GET", `/transcription/sessions/${id}`, TranscriptionSessionStateSchema, t, opts),
+      endSession: (id: string, opts?: Pick<CallOpts, "version">) =>
+        call(baseUrl, "POST", `/transcription/sessions/${id}/end`, z.void(), t, opts),
     },
   };
 }

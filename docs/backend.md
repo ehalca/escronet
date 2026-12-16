@@ -47,6 +47,13 @@ All routes are prefixed with `/api`. Request validation uses `ZodValidationPipe`
 | PATCH  | `/api/v1/alerts/notifications/:id/seen` | Mark a guardian notification as seen; stops its retry              |
 | DELETE | `/api/v1/guardians/:id`                 | Remove a guardian relation (protected user removes guardian)       |
 | DELETE | `/api/v1/guardian-links/:id`            | Cancel a pending (unscanned) guardian invite link                  |
+| GET/PUT | `/api/v1/account/server-transcription` | Server transcription opt-in and consent version                    |
+| PUT    | `/api/v1/account/device-performance`    | Phone's Whisper benchmark result (tier, RTF)                       |
+| POST   | `/api/v1/transcription/sessions`        | Open a server transcription session for a call                     |
+| POST   | `/api/v1/transcription/sessions/:id/chunks` | Upload one 15 s audio chunk (multipart `audio`)                |
+| GET    | `/api/v1/transcription/sessions/:id`    | Session state: escalated, category, masked snippet, lag            |
+| POST   | `/api/v1/transcription/sessions/:id/end` | End the session when the call ends                                |
+| GET    | `/api/v1/transcription/health`          | Queue depth and worker count (no auth)                             |
 
 See [alerts.md](alerts.md) for full alert lifecycle, retry mechanism, and real-time update details.
 
@@ -72,7 +79,30 @@ Adding a new endpoint:
 
 ## Database
 
-PostgreSQL via TypeORM. Connection configured in `app.module.ts` from environment variables. `synchronize: true` is enabled for development — replace with explicit migrations before production.
+PostgreSQL via TypeORM. Connection options live in `src/database/database.config.ts` (`buildDataSourceOptions`), which both `app.module.ts` and the migration CLI (`src/database/data-source.ts`) use.
+
+### Migrations
+
+The schema is managed only by migrations in `src/database/migrations/`. `synchronize` is **off** in every environment.
+
+- **Pending migrations run automatically on startup** (`migrationsRun: true`). A deploy (watchtower pulls the image, then the container restarts) applies them with no manual step. Each migration runs in its own transaction (`migrationsTransactionMode: "each"`).
+- `1797346426998-Baseline` is the schema as it was when `synchronize` was switched off (2026-12-15). On databases created earlier by `synchronize` (production, existing dev databases) it detects the existing `users` table and is only recorded as applied. Production's schema was checked against the entities before the switch: no differences. The baseline can't be reverted.
+
+Workflow for a schema change (run from `apps/backend/`, with the local Postgres running):
+
+```bash
+# 1. change or add the entity (register new entities in ENTITIES in database.config.ts)
+# 2. generate the migration from the diff between the entities and your local DB
+pnpm migration:generate src/database/migrations/AddTranscriptionQueue
+# 3. review the generated SQL (raw SQL TypeORM can't express, e.g. UNLOGGED, goes in by hand)
+pnpm migration:run            # or just restart the dev server
+pnpm migration:show           # [X] = applied
+pnpm migration:revert         # undo the last one
+```
+
+The scripts build first and run the TypeORM CLI against `dist/database/data-source.js`, so ts-node isn't needed. The CLI reads `apps/backend/.env`.
+
+Never edit a migration that has already been deployed; add a new one. Generate against a database that is at the latest migration, otherwise the diff contains other people's changes.
 
 For local development: `docker compose -f local-docker-compose.yml up -d` starts PostgreSQL on port 5432.
 
@@ -95,6 +125,21 @@ See [alerts.md](alerts.md) for the full alert lifecycle. Summary:
 **Caller number privacy:** Only `callerHash` (SHA-256 of the normalised number) is stored. The raw phone number is never sent to the backend. See [sms-otp-banner.md](sms-otp-banner.md#privacy-decision).
 
 **Guardian notifications** (`GET /api/v1/alerts/notifications`) return enriched records: the full nested `alert` object plus `protectedUserId` and `protectedUserLabel`, so the mobile client does not need a second fetch.
+
+## Transcription module
+
+`src/modules/transcription/` serves the opt-in server transcription mode. Design, status codes and the queue are in [server-transcription.md](server-transcription.md).
+
+| File | Role |
+| ---- | ---- |
+| `transcription.service.ts` | Opt-in and consent, sessions, chunk upload with admission control (queue full → 503, the phone falls back to on-device) |
+| `transcription-results.service.ts` | Dedicated `LISTEN transcription_done` connection plus a 5 s sweep. Runs `analyzeTranscript()` from `@escronet/shared` and escalates the session's alert to HIGH |
+| `transcription-maintenance.service.ts` | 30 s cron: requeue or fail expired leases, expire jobs past their deadline, end old sessions, delete rows past retention |
+| `transcription.controller.ts`, `transcription-settings.controller.ts` | REST routes under `/transcription` and `/account` |
+
+The worker that does the transcribing is `apps/transcriber/` (Python). Everything is off unless `SERVER_TRANSCRIPTION_ENABLED=true`; the other `TRANSCRIBE_*` limits are listed in `.env.example`.
+
+Raw SQL note: on Postgres, TypeORM's `DataSource.query()` returns `[rows, rowCount]` for `UPDATE` and `DELETE`, even with `RETURNING`, but plain `rows` for `SELECT` and `INSERT`. Destructure accordingly.
 
 ## WebSocket gateway
 
