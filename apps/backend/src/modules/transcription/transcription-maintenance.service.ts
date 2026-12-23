@@ -10,7 +10,8 @@ import { TranscriptionConfig } from "./transcription.config";
  *   once out of attempts;
  * - queued jobs past their deadline are `expired` (too late to help a live call);
  * - active sessions older than the max call length are ended;
- * - jobs and sessions past retention are deleted.
+ * - jobs and sessions past retention are deleted; sessions' shadow classifier results are
+ *   first rolled up into `classifier_shadow_daily`.
  * Whenever a job ends badly its audio is dropped.
  */
 @Injectable()
@@ -69,9 +70,36 @@ export class TranscriptionMaintenanceService {
       `DELETE FROM transcription_jobs WHERE enqueued_at < now() - make_interval(secs => $1)`,
       [retentionSecs],
     );
-    const [, deletedSessions] = await this.db.query(
-      `DELETE FROM transcription_sessions WHERE created_at < now() - make_interval(secs => $1)`,
-      [retentionSecs],
+    // Sessions leave with their shadow classifier comparison rolled up into anonymous daily
+    // counts, in the same statement so nothing is counted twice or lost.
+    const [{ n: deletedSessions }]: Array<{ n: number }> = await this.db.query(
+      `WITH gone AS (
+         DELETE FROM transcription_sessions WHERE created_at < now() - make_interval(secs => $1)
+         RETURNING created_at, escalated_at, escalated_chunk, classifier_model,
+                   classifier_hit_chunk, classifier_chunks
+       ), rolled AS (
+         INSERT INTO classifier_shadow_daily AS d
+           (day, model, threshold, sessions, both_hits, regex_only, classifier_only, classifier_earlier, chunks)
+         SELECT (created_at AT TIME ZONE 'UTC')::date, classifier_model, $2, count(*),
+                count(*) FILTER (WHERE escalated_at IS NOT NULL AND classifier_hit_chunk IS NOT NULL),
+                count(*) FILTER (WHERE escalated_at IS NOT NULL AND classifier_hit_chunk IS NULL),
+                count(*) FILTER (WHERE escalated_at IS NULL AND classifier_hit_chunk IS NOT NULL),
+                count(*) FILTER (WHERE classifier_hit_chunk < escalated_chunk),
+                sum(classifier_chunks)
+         FROM gone WHERE classifier_chunks > 0 AND classifier_model IS NOT NULL
+         GROUP BY 1, 2
+         ON CONFLICT (day, model) DO UPDATE SET
+           threshold = EXCLUDED.threshold,
+           sessions = d.sessions + EXCLUDED.sessions,
+           both_hits = d.both_hits + EXCLUDED.both_hits,
+           regex_only = d.regex_only + EXCLUDED.regex_only,
+           classifier_only = d.classifier_only + EXCLUDED.classifier_only,
+           classifier_earlier = d.classifier_earlier + EXCLUDED.classifier_earlier,
+           chunks = d.chunks + EXCLUDED.chunks,
+           updated_at = now()
+       )
+       SELECT count(*)::int AS n FROM gone`,
+      [retentionSecs, this.cfg.classifierShadowThreshold],
     );
     return { requeued, failed, expired, endedSessions, deletedJobs, deletedSessions };
   }

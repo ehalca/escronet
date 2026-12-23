@@ -1,4 +1,5 @@
 import type {
+  ClassifierShadowDaily,
   TranscriptionJobRecord,
   TranscriptionSessionRecord,
   TranscriptionSessionState,
@@ -7,3 +8,4 @@ import type {
 export type ITranscriptionSession = TranscriptionSessionRecord;
 export type ITranscriptionJob = TranscriptionJobRecord;
 export type ITranscriptionSessionState = TranscriptionSessionState;
+export type IClassifierShadowDaily = ClassifierShadowDaily;

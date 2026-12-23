@@ -12,7 +12,6 @@ import { useTranslation } from "react-i18next";
 import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import type { SettingsStackParamList } from "../navigation/types";
 import { getUserId } from "../storage/authStore";
-import { useDeviceTier } from "../storage/perfStore";
 import {
   isServerTranscriptionActive,
   needsConsent,
@@ -59,16 +58,15 @@ export function SettingsScreen({ navigation }: Props): React.JSX.Element {
   );
 }
 
-/** Cloud transcription switch (docs/server-transcription.md). Hidden on high-tier phones. */
+/** Cloud transcription switch (docs/server-transcription.md), on every tier. */
 function ServerTranscriptionRow(): React.JSX.Element | null {
   const { t } = useTranslation();
   const settings = useServerTranscriptionSettings();
   const update = useUpdateServerTranscription();
   const [consentVisible, setConsentVisible] = useState(false);
-  const tier = useDeviceTier();
 
   const data = settings.data;
-  if (!data || !showServerTranscriptionSetting(data, tier)) return null;
+  if (!data || !showServerTranscriptionSetting(data)) return null;
 
   const active = isServerTranscriptionActive(data);
   // While a change is in flight, show where the switch is going.

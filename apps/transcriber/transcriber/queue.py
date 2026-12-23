@@ -35,6 +35,7 @@ RETURNING j.id::text AS id, j.session_id::text AS session_id, j.chunk_index, j.a
 COMPLETE_SQL = """
 UPDATE transcription_jobs
 SET status = 'transcribed', transcript = %(text)s, result_language = %(lang)s,
+    classifier_score = %(cscore)s, classifier_category = %(ccat)s, classifier_model = %(cmodel)s,
     audio = NULL, error = NULL,
     lease_expires_at = NULL, finished_at = now(), updated_at = now()
 WHERE id = %(id)s AND locked_by = %(worker)s AND status = 'processing'
@@ -113,10 +114,16 @@ class Queue:
             waited_s=row["waited_s"],
         )
 
-    def complete(self, job: Job, text: str, language: str) -> bool:
+    def complete(
+        self, job: Job, text: str, language: str | None,  # None: language not settled, see main.py
+        verdict: tuple[float, str, str] | None = None,  # (score, category, model), shadow classifier
+    ) -> bool:
         assert self._conn is not None
+        score, category, model = verdict or (None, None, None)
         cur = self._conn.execute(
-            COMPLETE_SQL, {"id": job.id, "worker": self.worker_id, "text": text, "lang": language}
+            COMPLETE_SQL,
+            {"id": job.id, "worker": self.worker_id, "text": text, "lang": language,
+             "cscore": score, "ccat": category, "cmodel": model},
         )
         return cur.rowcount == 1
 

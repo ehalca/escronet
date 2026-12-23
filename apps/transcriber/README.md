@@ -9,12 +9,12 @@ It is Python, not part of the pnpm workspace, and talks only to Postgres. It sha
 1. Waits on `LISTEN transcription_jobs`, and also polls every 2 s.
 2. Claims one job with `FOR UPDATE SKIP LOCKED`: `queued` → `processing`, with `attempts + 1` and a 60 s lease. Jobs past their `deadline_at` are skipped.
 3. Decodes the audio (m4a/AAC or WAV) and transcribes it with VAD and greedy decoding. Common Whisper hallucinations on silence are dropped.
-4. Writes `status='transcribed'`, `transcript`, `result_language`, and sets `audio = NULL`. A trigger NOTIFYs `transcription_done` for the backend.
+4. Writes `status='transcribed'`, `transcript`, `result_language` (only when the language is settled, see below), and sets `audio = NULL`. A trigger NOTIFYs `transcription_done` for the backend.
 5. On error the job goes back to `queued` until `JOB_MAX_ATTEMPTS`. After that it becomes `failed` and its audio is dropped.
 
 Every write checks `locked_by = <this worker> AND status = 'processing'`. If the lease was taken back, or the row was deleted because the user opted out, the result is discarded. Any number of workers can run against the same table, for example GPU and CPU together.
 
-**Language.** If the job's `language` is `auto`, the worker detects it, but only chooses among `WHISPER_LANGUAGES`. With a forced code it skips detection, which is about 40% faster. **A forced wrong language makes Whisper translate instead of transcribe** (Russian audio with `en` came out in English). So the backend sends `auto` for a session's first chunk and then that chunk's `result_language`. It never forwards the phone's UI language as a forced hint.
+**Language.** If the job's `language` is `auto`, the worker detects it, but only chooses among `WHISPER_LANGUAGES`. With a forced code it skips detection, which is about 40% faster. **A forced wrong language makes Whisper translate instead of transcribe** (Russian audio with `en` came out in English). So the backend sends `auto` until a chunk reports a `result_language`, then forces it. The worker reports one only when it is sure: a forced language, or a detection with probability ≥ `LANGUAGE_LOCK_PROBABILITY` and at least `LANGUAGE_LOCK_SPEECH_SECONDS` of speech. Otherwise it writes NULL and the next chunk is detected again, so a short or quiet first chunk misheard as another language can't spoil the whole call. The backend never forwards the phone's UI language as a forced hint.
 
 **Logs** contain ids, timings, the language and character counts. Never transcript text.
 
@@ -29,8 +29,13 @@ Every write checks `locked_by = <this worker> AND status = 'processing'`. If the
 | `WHISPER_CPU_THREADS` | number of cores | |
 | `WHISPER_LANGUAGES` | `ru,ro,en` | detection is restricted to these; the first is the fallback |
 | `WHISPER_BEAM_SIZE` | `1` | |
+| `LANGUAGE_LOCK_PROBABILITY` | `0.8` | a detected language is kept for the session only at or above this probability |
+| `LANGUAGE_LOCK_SPEECH_SECONDS` | `3` | ... and with at least this much speech in the chunk |
 | `JOB_LEASE_SECONDS` | `60` | |
 | `JOB_MAX_ATTEMPTS` | `2` | |
+| `CLASSIFIER` | `off` | `laya` (zero-shot) or `finetuned` (our model, [tools/scam-classifier](../../tools/scam-classifier/README.md)): score each transcript with the scam classifier in shadow mode (recorded, never alerts; [docs](../../docs/server-transcription.md#scam-classifier-shadow-mode)) |
+| `CLASSIFIER_MODEL` | `convaiinnovations/laya-multilingual` | Hugging Face id or a directory (`finetuned`: the output of `train.py`) |
+| `CLASSIFIER_THREADS` | `4` | torch CPU threads for the classifier |
 | `QUEUE_POLL_SECONDS` | `2` | fallback when a NOTIFY is missed |
 | `WORKER_ID` | `<hostname>-<pid>` | stored in `locked_by` |
 | `HF_HOME` | `/models` | model cache; mount a volume |

@@ -15,6 +15,8 @@
 | Phone: settings switch, consent screen, first-launch prompt (en/ro/ru) | ✅ tested on the emulator against the local backend. ro/ru wording needs a native speaker's review |
 | Phone: tier benchmark (`DevicePerformance` / `DevicePerformanceModule`), tier mirrored to the UI and reported to the backend | ✅ tested on the emulator (RTF 0.33 → medium; skips during a call and in battery saver). Thresholds still need calibrating on real phones |
 | Privacy page, Terms of Use, corrected copy, consent text v2 (en/ro/ru) | ✅ except native-speaker legal review. Controller: Eugen Halca (private individual); server: Republic of Moldova |
+| Scam classifier (laya) in the worker, **shadow mode**: verdict per chunk and per call, compared with the regex, anonymous daily counts | ✅ tested locally (CPU worker, AAC chunks, rollup on deletion). See [Scam classifier (shadow mode)](#scam-classifier-shadow-mode) |
+| Cloud transcription offered on every tier (High included), copy and consent text v6 (en/ro/ru) | ✅ typechecked; ro/ru wording needs a native speaker's review |
 | Legal: see [legal-server-transcription.md](legal-server-transcription.md) | ⏳ release blocker (DPIA, controller entity, hosting, Play policy). Russia: not published there |
 
 ## Summary
@@ -23,7 +25,7 @@ Slow phones can't transcribe call audio fast enough to warn the user while the c
 
 - The phone uploads its 15 s audio chunks to our server.
 - A GPU worker transcribes them with Whisper *small*.
-- The backend runs the scam analyzer and escalates the alert itself.
+- The backend runs the scam analyzer and escalates the alert itself. A scam classifier (laya) also scores each transcript, in shadow mode for now: recorded and compared, never alerting.
 - The phone gets the result back within a few seconds and shows the warning.
 
 The queue lives in **PostgreSQL**. Nothing new is added to the infrastructure (no Redis or message broker), apart from the worker container.
@@ -32,7 +34,7 @@ The option depends on how fast the phone is:
 
 | Device tier | Server transcription setting | First-launch popup |
 |---|---|---|
-| **High** (keeps up on-device) | Hidden; always on-device | No |
+| **High** (keeps up on-device) | Shown in Settings, off by default (for the more accurate model and the server-side checks) | No |
 | **Medium** | Shown in Settings, off by default | No |
 | **Low** (can't keep up) | Shown in Settings, off by default | **Yes**, a one-time suggestion to enable it |
 
@@ -91,7 +93,7 @@ The tier is also reported to the backend (`PUT /account/device-performance` → 
 
 ### Behaviour per tier
 
-- **High.** No setting, no popup. Everything stays on-device, as it does today.
+- **High.** Same switch as Medium, no popup. On-device unless the user opts in; opting in buys the larger Whisper model and the server-side checks (the scam classifier, once it leaves shadow mode). The phone then uploads like any other tier and falls back to on-device on any failure.
 - **Medium.** Settings → Protection shows the **"Cloud transcription"** switch with a one-line explanation. It is off by default, with no prompting.
 - **Low.** Same switch, plus a **one-time popup** after onboarding finishes. The popup says that the phone is too slow to analyse calls in real time, and offers the option. Its buttons are **Enable** (opens the consent screen) and **Not now**. "Not now" is remembered (`perf.popupShownAt`), and the popup is never shown again.
 
@@ -104,7 +106,7 @@ The tier is also reported to the backend (`PUT /account/device-performance` → 
 
 **Turning it off** takes effect immediately. The backend discards any queued audio for the user.
 
-> **Note for review:** on High-tier phones, *tiny* is fast but still inaccurate (~30 % word error rate). Instead of the server, consider downloading a larger **local** model (`ggml-base` q5, ~60 MB, or `small` q5, ~190 MB) on High-tier devices. That keeps the on-device promise for those users. It is separate from this proposal.
+> **Note for review (still open):** on High-tier phones, *tiny* is fast but still inaccurate (~30 % word error rate). Instead of the server, consider downloading a larger **local** model (`ggml-base` q5, ~60 MB, or `small` q5, ~190 MB) on High-tier devices. That keeps the on-device promise for those users. It is separate from this proposal.
 
 ---
 
@@ -152,8 +154,10 @@ Design choices:
 - **There is always a fallback.** The on-device model still ships. A chunk is transcribed locally when the session was refused, the upload fails or times out (5 s), or the backend returns 503. Protection degrades to today's behaviour; it never stops.
 - **Upload size.** AAC-LC, 16 kHz mono, 48 kbps, in `.m4a`, encoded with `MediaCodec` + `MediaMuxer` from the WAV that `AudioChunkRecorder` already writes. That's ~95 KB per chunk, ~380 KB per minute; encoding takes ~0.2 s on the emulator. faster-whisper decodes it through PyAV. At 32 kbps the Android encoder lost enough that Whisper heard «назовите **кот** из СМС» instead of «**код**» on a test sample and the match was missed; 48 kbps fixed it.
 - **Language.** A forced language is about 40 % faster than detection, but **a wrong forced language makes Whisper translate instead of transcribe**. Tested: Russian audio forced to `en` came back in fluent English. So:
-  - The backend enqueues a session's first chunk with `language = 'auto'`. The worker then detects the language, choosing only among `ru`/`ro`/`en`, and stores it in `result_language`.
-  - Later chunks of the session are forced to that `result_language`. A call keeps one language.
+  - The backend enqueues a session's chunks with `language = 'auto'` until one reports a `result_language`. The worker detects the language, choosing only among `ru`/`ro`/`en`.
+  - The worker sets `result_language` only when it is sure: detection probability ≥ 0.8 and ≥ 3 s of speech (`LANGUAGE_LOCK_PROBABILITY`, `LANGUAGE_LOCK_SPEECH_SECONDS`). Otherwise it leaves it NULL and the next chunk detects again.
+  - Later chunks are forced to the latest `result_language`. A call keeps one language.
+  - Why not lock on the first chunk: a short or quiet first chunk was sometimes misdetected (Romanian heard as English or Russian), and forcing that language made Whisper translate the rest of the call. On 84 synthetic calls (2026-12-22), locking on the first chunk decoded 24 of 175 Romanian chunks in the wrong language; locking only on a confident detection, 8. It was also slightly faster than detecting every chunk (10 wrong).
   - The phone's UI language is stored on the session for reference, but is **never** forced.
   - As a safety net, the worker re-detects when a forced-language result is empty or has a very low `avg_logprob`.
 
@@ -197,7 +201,7 @@ The entities follow the repo conventions: they extend `BaseEntity`, each has a r
 | `lease_expires_at` | timestamptz null | |
 | `deadline_at` | timestamptz | `enqueued_at + 120 s`; jobs past their deadline are expired, not processed |
 | `transcript` | text null | Lives for milliseconds: written by the worker, cleared by the backend after analysis |
-| `result_language` | varchar(8) null | Language the worker decoded in; forced for the session's following chunks |
+| `result_language` | varchar(8) null | Language the session keeps, set only when the worker is sure of it; forced for the session's following chunks |
 | `enqueued_at`, `started_at`, `finished_at` | timestamptz | Metrics |
 | `error` | text null | |
 
@@ -340,10 +344,42 @@ These are REST endpoints, like the rest of the backend (see [backend.md](backend
 - ✅ `services/serverTranscriptionService.ts`: the react-query hook for `GET /account/server-transcription` and the update mutation. After every fetch and update it mirrors the result to the native flag (on only if `available && enabled && consentVersion === requiredConsentVersion`). Turning it off clears the native flag before the request, so uploads stop even if the request fails. `syncServerTranscriptionOnStartup()` runs in the `AppNavigator` bootstrap, so a consent-version bump or the server turning the feature off disables uploads at the next launch.
 - ✅ `services/devicePerformanceService.ts`: `scheduleDevicePerformanceCheck()` from the `AppNavigator` bootstrap (Android, once per process, 5 s delay) → `runBenchmark(false)` (native returns the stored result while fresh), mirrors the tier to MMKV and reports it to the backend on change.
 - ✅ `components/ServerTranscriptionPrompt.tsx`, mounted in `AppNavigator` after startup: shown once when `tier === "low"` (live: it appears when the first benchmark finishes), the feature is available and not on. Either button records `popupShownAt` (MMKV `perf` store, `storage/perfStore.ts`); "Turn on" opens the consent screen.
-- ✅ `SettingsScreen` → Protection: "Cloud transcription" row with a switch, visible when the server offers it and `tier !== "high"`, or when it's already on. Turning it on opens the consent screen unless the user already agreed to the current version.
+- ✅ `SettingsScreen` → Protection: "Cloud transcription" row with a switch, visible on every tier when the server offers it, or when it's already on. Turning it on opens the consent screen unless the user already agreed to the current version.
 - ✅ `components/ServerTranscriptionConsentModal.tsx`: intro (server country), four facts (what is sent, deletion, what is kept and shared with guardians, turning it off and on-device fallback), the controller and legal basis, links to `https://escronet.com/{lang}/privacy` and `/terms`, Cancel / "Agree and turn on" → `PUT /account/server-transcription` with `requiredConsentVersion`. The wording must stay in sync with the privacy page; bump `SERVER_TRANSCRIPTION_CONSENT_VERSION` when either changes.
 - ✅ `callEventService`: passes `callSessionId` in `api.alerts.create`. When `risk_escalated` has `source === "server"`, it only refreshes the list.
 - ✅ i18n keys (en/ro/ru) under `serverTranscription.*` in `packages/i18n`. Romanian and Russian need a native speaker's review, because this is consent language. The privacy page and the terms now describe it (see Legal & copy changes).
+
+### Scam classifier (shadow mode)
+
+The worker scores every non-empty transcript (≥ 3 words) with [laya](https://github.com/NandhaKishorM/laya) (`convaiinnovations/laya-multilingual`, Apache-2.0) right after Whisper, on CPU (the GPU holds Whisper): one forward pass answers "is the caller trying to scam?" (`noul`, a probability) and "what is the caller asking for?" (`choice`: `sms_code`, `card_or_password`, `money_transfer`, `remote_access`, `none`). Code: `apps/transcriber/transcriber/classifier.py`; questions there.
+
+**Shadow mode: it never raises or changes an alert.** The regex stays the only thing that escalates. Why, measured zero-shot on 51 hand-written ro/ru/en transcripts (`tools/scam-classifier/`, run `eval.py`):
+
+| | Accuracy | Scams caught | False alarms | CPU / transcript |
+|---|---|---|---|---|
+| Regex patterns (35 of them) | 0.71 | 11 / 21 | **0 / 14** | ~0 |
+| laya-multilingual | 0.75 | 23 / 32 | 4 / 19 | ~0.3 s |
+| laya `vegaml=True` (0.8B reader), untuned | 0.51 | 7 / 32 | 0 | ~1.6 s |
+
+At ≥ 0.95 laya caught 8 of the 10 scams the regex missed (relative in an accident, fake investigator, "safe account", prize and customs fees, a Romanian code read out in words, Whisper's "кода") but also flagged 1 of 14 ordinary calls (a courier at the door, 0.98). The set is synthetic and small, so real calls decide.
+
+**What is recorded** (scores and labels only, never text):
+
+| Where | What | Kept |
+|---|---|---|
+| `transcription_jobs` | `classifier_score`, `classifier_category`, `classifier_model`, written with the transcript | 24 h (job retention) |
+| `transcription_sessions` | highest score and its category, `classifier_hit_chunk` (first chunk ≥ `CLASSIFIER_SHADOW_THRESHOLD`, default 0.95), `classifier_chunks`; plus `escalated_chunk`, the chunk the regex fired on | 24 h (session retention) |
+| `classifier_shadow_daily` | per day (UTC, of the call) and model: sessions, `both_hits`, `regex_only`, `classifier_only`, `classifier_earlier` (both fired, classifier on an earlier chunk), chunks. **Anonymous:** no user, session or caller | kept; rolled up by the reaper in the same statement that deletes the sessions |
+
+The backend log line per chunk adds `classifier=<score>/<category>` and ` (disagrees)` when the classifier and the regex differ.
+
+**Reading it:** `SELECT * FROM classifier_shadow_daily ORDER BY day DESC;` `classifier_only` is the interesting column: each row there is a call the classifier would have flagged and the regex did not. Without transcripts we can't tell which of those were real scams, so the next step before going live is labelled data: user reports on alerts (`reports`), or a consented, opt-in donation of transcripts to label.
+
+**Our own model** ([tools/scam-classifier](../tools/scam-classifier/README.md)): Claude writes ro/ru/en call scripts (scams common in Moldova, plus hard negatives such as a courier asking for the delivery code), Piper reads them aloud, they're mixed as the phone's microphone hears them (caller silent, faint or on speakerphone), encoded like the upload and transcribed by the worker's own `Engine`. `jhu-clsp/mmBERT-base` (laya-multilingual's encoder) is fine-tuned on the 15 s chunks with five labels; the score is `1 - p(none)`. Run it next to laya in shadow mode with `CLASSIFIER=finetuned CLASSIFIER_MODEL=<dir>` (one classifier per worker). It's judged on the hand-written transcripts, never trained on; synthetic speech is cleaner than real calls, so real data still decides going live.
+
+**Going live** (not done): escalate only when the regex found nothing and the classifier scored ≥ the threshold, to a level below HIGH, and update the privacy page, which today says the classifier "does not trigger alerts".
+
+**Worker settings:** `CLASSIFIER=laya` or `finetuned` (default `off`), `CLASSIFIER_MODEL`, `CLASSIFIER_THREADS` (default 4). The model (~650 MB) downloads into `HF_HOME` on first start; RAM ~1.5 GB. A classifier that fails to load or to answer is logged and skipped; it never costs a transcript. laya makes no network calls besides the Hugging Face download (checked in its source); the image sets `HF_HUB_DISABLE_TELEMETRY=1`.
 
 ---
 
@@ -355,7 +391,7 @@ These are REST endpoints, like the rest of the backend (see [backend.md](backend
 | What is captured | Same as today: the user's own microphone, during calls from unknown numbers, after 30 s. Chunks are uploaded only while monitoring |
 | In transit | HTTPS only (nginx TLS), with a Firebase ID token |
 | At rest | Audio is held only in `transcription_jobs.audio` and set to NULL as soon as it is transcribed or abandoned. The table is **UNLOGGED**, so audio never reaches the write-ahead log, replicas or WAL-based backups (a Postgres crash empties the queue, which is acceptable). `pg_dump` backups must exclude the table (`--exclude-table-data=transcription_jobs`) |
-| Transcripts | Never stored. They exist in the job row only between the worker and the analyzer. Only `category`, `score` and a short excerpt (match ± 6 words, digits masked) are kept, and only on a match; that's the same as today's alert fields |
+| Transcripts | Never stored. They exist in the job row only between the worker and the analyzer. Only `category`, `score` and a short excerpt (match ± 6 words, digits masked) are kept, and only on a match; that's the same as today's alert fields. The shadow classifier adds a score and a label per chunk and call (24 h), then anonymous daily counts |
 | Retention | Jobs and sessions are deleted after 24 h; queued jobs are deleted immediately when the user opts out |
 | Logs | The worker and backend never log transcript or audio content |
 | Proof of consent | `consent_at` and `consent_version` on the user. A new policy version shows the consent screen again |
@@ -380,7 +416,7 @@ These are REST endpoints, like the rest of the backend (see [backend.md](backend
 - **Consent screen** (from legal notes §6.5 and §9.4): names the server country and the controller, says the other person's voice may be included, that the audio is used for nothing else, and that without the option the phone keeps checking calls itself (consent must be freely given). The Low-tier prompt says the same. Links to both the privacy policy and the terms. **Consent version bumped to 2.**
 - **Code changed to make the text true:** the on-device path now masks digits in the excerpt like the server does (`maskedSnippet()` in `CallDetectionForegroundService`; before, the raw first 200 chars went to the backend and guardians), and alerts are deleted after 12 months (`AlertsService.deleteExpiredAlerts`, daily 03:00), which the old policy promised but nothing did.
 
-**Shared facts.** `packages/i18n/src/legal.ts` exports `LEGAL_INFO` (`operator`, `privacyEmail`), set as i18next default variables in every i18n init, so the website and the app interpolate the same `{{operator}}` and `{{privacyEmail}}`. The server country, **the Republic of Moldova**, is written into each translation directly (its grammar differs per language). The controller is **Eugen Halca, as a private individual** (named because GDPR Art. 13(1)(a) requires it). Consent version is now **5**.
+**Shared facts.** `packages/i18n/src/legal.ts` exports `LEGAL_INFO` (`operator`, `privacyEmail`), set as i18next default variables in every i18n init, so the website and the app interpolate the same `{{operator}}` and `{{privacyEmail}}`. The server country, **the Republic of Moldova**, is written into each translation directly (its grammar differs per language). The controller is **Eugen Halca, as a private individual** (named because GDPR Art. 13(1)(a) requires it). Consent version is now **6**.
 
 **Release blockers left in the copy:**
 - The controller is a private individual, who is personally liable (legal notes §5.1 recommend an entity). If one is set up later, change `operator` and the "private individual" wording, and bump `SERVER_TRANSCRIPTION_CONSENT_VERSION`.
@@ -391,6 +427,8 @@ These are REST endpoints, like the rest of the backend (see [backend.md](backend
 **Done after the first pass (legal notes §9.3 item 7, §9.4 item 9b):**
 - **Shorter excerpt:** the matched phrase ± 6 words, digits masked, ≤ 200 chars, computed the same way on the phone and the server (`excerptAround()`), checked by the shared fixtures in Node and in the debug self-test. Existing stored excerpts had their digits masked by the `GuardianExcerptConsent` migration.
 - **Separate consent for guardians to see excerpts**, off by default: see [guardian.md](guardian.md#excerpt-sharing-separate-consent). The privacy page, terms, FAQ, permissions page and cloud consent text say so. **Consent version bumped to 3.**
+
+**Classifier and every tier (consent v6):** the setting is offered on every phone, so the copy no longer says it is only for slow phones: `settingSublabel`, `consentIntro` (more accurate model, phrase rules and an AI classifier on the same server), `features.privacy.body`, `howItWorks.step2Body`, `faq.a2`, privacy `s3b` (the classifier reads only text, is being tested, does not trigger alerts; score and suggested type kept 24 h, then anonymous daily counts), `s4b` (speed class decides whether to *suggest* the option), `s8b` (retention of classifier scores) and terms `t3b`. **Consent version bumped to 6.**
 
 Keep the privacy page, the terms, the consent screen and the prompt in sync, and bump the consent version whenever the facts change.
 
@@ -412,5 +450,5 @@ Keep the privacy page, the terms, the consent screen and the prompt in sync, and
 | Redis / BullMQ queue | A new stateful service to run and back up. Postgres with `SKIP LOCKED` + `LISTEN/NOTIFY` easily handles this volume (≤ a few jobs per second) |
 | Streaming audio over WebSocket | Lower latency, but harder to make reliable on mobile networks during a call, and it gains little: we analyze in 15 s windows anyway |
 | Worker in Node (whisper.cpp bindings) | faster-whisper is benchmarked and fastest on this GPU; Python is isolated in its own container |
-| Server mode for everyone | Gives up the on-device privacy promise for users who don't need it (product decision: High tier stays on-device) |
+| Server mode for everyone by default | Gives up the on-device privacy promise for users who don't need it. High-tier phones get the switch (off by default, no popup), so it stays each user's choice |
 | FCM push for results | Saves the poll, but needs native FCM handling alongside RN Firebase. Possible later |

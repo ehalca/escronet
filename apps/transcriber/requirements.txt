@@ -5,3 +5,8 @@ requests>=2.31          # imported by faster_whisper.utils but not declared by i
 # CUDA 12 user-space libs for CTranslate2 4.x (cuBLAS + cuDNN 9). Harmless on CPU.
 nvidia-cublas-cu12==12.*
 nvidia-cudnn-cu12==9.*
+# Scam classifier (shadow mode, CLASSIFIER=laya or finetuned; transformers comes with laya). CPU-only torch keeps the image ~2 GB smaller
+# than the default CUDA build; the classifier runs on CPU next to Whisper on the GPU.
+--extra-index-url https://download.pytorch.org/whl/cpu
+torch==2.16.0+cpu
+laya==0.6.0

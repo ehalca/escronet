@@ -22,11 +22,16 @@ class Config:
     cpu_threads: int
     beam_size: int
     languages: tuple[str, ...]  # detection is restricted to these, first = fallback
+    lock_probability: float  # a detected language is reported for the session to keep only at or above this
+    lock_speech_seconds: float  # ... and with at least this much speech in the chunk
     lease_seconds: int
     max_attempts: int
     poll_seconds: float
     model_dir: str | None
     log_level: str
+    classifier: str  # "off" | "laya" | "finetuned": scam classifier in shadow mode (docs/server-transcription.md)
+    classifier_model: str  # HF id or directory
+    classifier_threads: int
 
 
 def load() -> Config:
@@ -47,9 +52,14 @@ def load() -> Config:
         cpu_threads=int(_env("WHISPER_CPU_THREADS", str(os.cpu_count() or 4))),
         beam_size=int(_env("WHISPER_BEAM_SIZE", "1")),
         languages=tuple(x.strip() for x in _env("WHISPER_LANGUAGES", "ru,ro,en").split(",") if x.strip()),
+        lock_probability=float(_env("LANGUAGE_LOCK_PROBABILITY", "0.8")),
+        lock_speech_seconds=float(_env("LANGUAGE_LOCK_SPEECH_SECONDS", "3")),
         lease_seconds=int(_env("JOB_LEASE_SECONDS", "60")),
         max_attempts=int(_env("JOB_MAX_ATTEMPTS", "2")),
         poll_seconds=float(_env("QUEUE_POLL_SECONDS", "2")),
         model_dir=os.environ.get("WHISPER_MODEL_DIR") or None,
         log_level=_env("LOG_LEVEL", "INFO"),
+        classifier=_env("CLASSIFIER", "off").lower(),
+        classifier_model=_env("CLASSIFIER_MODEL", "convaiinnovations/laya-multilingual"),
+        classifier_threads=int(_env("CLASSIFIER_THREADS", "4")),
     )

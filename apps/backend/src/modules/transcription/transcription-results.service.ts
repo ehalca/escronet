@@ -13,6 +13,7 @@ import { analyzeTranscript, RiskLevel } from "@escronet/shared";
 import { Alert } from "../../entities/alert.entity";
 import { TranscriptionSession } from "../../entities/transcription-session.entity";
 import { AlertsService } from "../alerts/alerts.service";
+import { TranscriptionConfig } from "./transcription.config";
 
 const CHANNEL = "transcription_done";
 const SWEEP_MS = 5_000;
@@ -48,6 +49,7 @@ export class TranscriptionResultsService
     @InjectRepository(Alert)
     private readonly alertRepo: Repository<Alert>,
     private readonly alerts: AlertsService,
+    private readonly cfg: TranscriptionConfig,
   ) {}
 
   onApplicationBootstrap(): void {
@@ -142,35 +144,42 @@ export class TranscriptionResultsService
           session_id: string;
           chunk_index: number;
           transcript: string | null;
+          classifier_score: number | null;
+          classifier_category: string | null;
+          classifier_model: string | null;
         }>,
         number,
       ] = await this.db.query(
         `WITH j AS (
-           SELECT id, session_id, chunk_index, transcript FROM transcription_jobs
+           SELECT id, session_id, chunk_index, transcript,
+                  classifier_score, classifier_category, classifier_model
+           FROM transcription_jobs
            WHERE id = $1 AND status = 'transcribed'
            FOR UPDATE SKIP LOCKED
          )
          UPDATE transcription_jobs t
          SET status = 'done', transcript = NULL, updated_at = now()
          FROM j WHERE t.id = j.id
-         RETURNING j.session_id, j.chunk_index, j.transcript`,
+         RETURNING j.session_id, j.chunk_index, j.transcript,
+                   j.classifier_score, j.classifier_category, j.classifier_model`,
         [jobId],
       );
       const job = rows[0];
       if (!job) return; // already handled (notification + sweep, or another instance)
 
-      await this.sessionRepo.increment({ id: job.session_id }, "chunksDone", 1);
+      await this.recordChunk(job);
 
       const text = job.transcript?.trim() ?? "";
       if (!text) return;
       const result = analyzeTranscript(text);
       this.logger.log(
         `[analyze] job=${jobId} session=${job.session_id} chunk=${job.chunk_index} scam=${result.isScam}` +
-          (result.isScam ? ` category=${result.category}` : ""),
+          (result.isScam ? ` category=${result.category}` : "") +
+          this.describeShadow(job.classifier_score, job.classifier_category, result.isScam),
       );
       if (!result.isScam) return;
 
-      await this.escalate(job.session_id, {
+      await this.escalate(job.session_id, job.chunk_index, {
         category: result.category,
         score: result.score,
         snippet: result.excerpt,
@@ -180,9 +189,56 @@ export class TranscriptionResultsService
     }
   }
 
+  /** Log suffix for the shadow classifier's verdict (score and category only, never text). */
+  private describeShadow(score: number | null, category: string | null, regexHit: boolean): string {
+    if (score == null) return "";
+    const hit = score >= this.cfg.classifierShadowThreshold;
+    return ` classifier=${score.toFixed(2)}/${category}${hit !== regexHit ? " (disagrees)" : ""}`;
+  }
+
+  /**
+   * Counts the chunk as done and folds its shadow classifier verdict into the session:
+   * highest score and its category, the first chunk at or above the threshold. All SET
+   * expressions read the row as it was before this update.
+   */
+  private async recordChunk(job: {
+    session_id: string;
+    chunk_index: number;
+    classifier_score: number | null;
+    classifier_category: string | null;
+    classifier_model: string | null;
+  }): Promise<void> {
+    if (job.classifier_score == null) {
+      await this.sessionRepo.increment({ id: job.session_id }, "chunksDone", 1);
+      return;
+    }
+    await this.db.query(
+      `UPDATE transcription_sessions SET
+         chunks_done = chunks_done + 1,
+         classifier_chunks = classifier_chunks + 1,
+         classifier_model = $4,
+         classifier_category = CASE WHEN classifier_score IS NULL OR $2 > classifier_score
+                                    THEN $3 ELSE classifier_category END,
+         classifier_score = GREATEST(classifier_score, $2),
+         classifier_hit_chunk = CASE WHEN $2 >= $6
+                                     THEN LEAST(classifier_hit_chunk, $5) ELSE classifier_hit_chunk END,
+         updated_at = now()
+       WHERE id = $1`,
+      [
+        job.session_id,
+        job.classifier_score,
+        job.classifier_category,
+        job.classifier_model,
+        job.chunk_index,
+        this.cfg.classifierShadowThreshold,
+      ],
+    );
+  }
+
   /** First match of a session only: mark it, drop its pending chunks, raise the alert. */
   private async escalate(
     sessionId: string,
+    chunkIndex: number,
     evidence: { category: string; score: number; snippet: string },
   ): Promise<void> {
     const [updated]: [
@@ -195,10 +251,11 @@ export class TranscriptionResultsService
       number,
     ] = await this.db.query(
       `UPDATE transcription_sessions
-       SET escalated_at = now(), category = $2, score = $3, transcript_snippet = $4, updated_at = now()
+       SET escalated_at = now(), escalated_chunk = $5, category = $2, score = $3, transcript_snippet = $4,
+           updated_at = now()
        WHERE id = $1 AND escalated_at IS NULL
        RETURNING user_id, caller_hash, call_started_at, status`,
-      [sessionId, evidence.category, evidence.score, evidence.snippet],
+      [sessionId, evidence.category, evidence.score, evidence.snippet, chunkIndex],
     );
     const session = updated[0];
     if (!session) return; // an earlier chunk already escalated this call

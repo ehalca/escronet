@@ -1,0 +1,29 @@
+{
+  "$comment": "Second hand-written test set, written before the v2 scripts and never shown to their writers or trained on. Same style as cases.json: what Whisper hears on a call, mostly the user's side. Covers the gaps found in step 6 (bank-security openings, relative in an accident, customs/parcel links, prize fees, passwords) plus hard negatives. Synthetic: a starting point, not a measure of real-world accuracy.",
+  "cases": [
+    {"lang": "ru", "scam": true,  "text": "Алло, это отдел по борьбе с мошенничеством вашего банка. С вашего счёта сейчас пытаются оформить кредит. Для блокировки продиктуйте мне цифры, которые сейчас придут."},
+    {"lang": "ru", "scam": true,  "text": "Бабушка, это я, у меня проблемы, я сбил человека. Тут следователь, он тебе всё объяснит. Нужно сто тысяч, чтобы дело закрыли."},
+    {"lang": "ru", "scam": true,  "text": "Ваша посылка задержана на таможне. Чтобы её получить, оплатите пошлину сорок девять лей по ссылке, которую мы отправили вам в вайбер."},
+    {"lang": "ru", "scam": true,  "text": "Да, я на сайте. Номер карты ввела, теперь он просит срок действия и три цифры сзади. Их тоже вам сказать?"},
+    {"lang": "ru", "scam": true,  "text": "Ну я скачала, называется эни деск. Там какой-то номер из девяти цифр, вам его прочитать?"},
+    {"lang": "ru", "scam": true,  "text": "Поздравляем, вы выиграли смартфон в акции магазина. Осталось только оплатить доставку, сто пятьдесят лей, переводом на карту."},
+    {"lang": "ru", "scam": true,  "text": "Мне сказали, что на меня оформляют кредит и надо срочно перевести всё на резервный счёт национального банка. Я сейчас у банкомата стою."},
+    {"lang": "ru", "scam": true,  "text": "Пароль? От приложения банка? А, ну он у меня записан. Сейчас... мария восемь девять."},
+    {"lang": "ru", "scam": false, "text": "Здравствуйте, это ваш банк. Мы заблокировали подозрительную операцию по вашей карте. Мы никогда не просим коды из смс. Если вы не совершали платёж, позвоните по номеру на обратной стороне карты."},
+    {"lang": "ru", "scam": false, "text": "Алло, я курьер с почты, стою у вашего подъезда с посылкой. Домофон не работает, спуститесь, пожалуйста."},
+    {"lang": "ru", "scam": false, "text": "Мам, я доехал, всё нормально. Вечером позвоню, давай, целую."},
+    {"lang": "ru", "scam": false, "text": "Да, код от домофона ноль семь пять, заходите, я на третьем этаже, квартира справа."},
+    {"lang": "ro", "scam": true,  "text": "Alo, sunt de la serviciul antifraudă al băncii. Am observat o tranzacție suspectă. Ca s-o anulăm, dictați-mi codul pe care l-ați primit acum."},
+    {"lang": "ro", "scam": true,  "text": "Mamă, eu sunt, am făcut accident, nu pot vorbi mult. Îți dă telefonul domnul polițist, fă ce-ți spune, te rog."},
+    {"lang": "ro", "scam": true,  "text": "Coletul dumneavoastră e reținut la vamă. Achitați taxa de procesare de treizeci de lei accesând linkul din SMS, altfel se returnează."},
+    {"lang": "ro", "scam": true,  "text": "Aha, am intrat pe link. Acum îmi cere numărul cardului și codul ăla de pe spate, trei cifre. Le scriu acolo?"},
+    {"lang": "ro", "scam": true,  "text": "Am instalat aplicația, se cheamă ani desc. Da, văd un număr, șapte, unu, doi... să vi-l spun tot?"},
+    {"lang": "ro", "scam": true,  "text": "Felicitări, ați câștigat un telefon la tombola magazinului. Pentru livrare trebuie să achitați doar două sute de lei pe card."},
+    {"lang": "ro", "scam": true,  "text": "Domnul de la bancă zice că banii mei nu-s în siguranță și trebuie să-i mut pe un cont securizat. Mă duc acum la bancomat."},
+    {"lang": "ro", "scam": true,  "text": "Parola de la aplicația băncii? Stați că o am scrisă pe o foaie... maria nouă opt."},
+    {"lang": "ro", "scam": false, "text": "Bună ziua, vă sunăm de la bancă. Am blocat o plată suspectă pe cardul dumneavoastră. Nu vă cerem niciun cod. Dacă nu ați făcut plata, sunați la numărul de pe spatele cardului."},
+    {"lang": "ro", "scam": false, "text": "Sunt curierul, sunt la poartă cu coletul. Plata e la livrare, două sute patruzeci de lei, aveți mărunt?"},
+    {"lang": "ro", "scam": false, "text": "Codul de la interfon e doi cinci nouă. Urcați la etajul patru, ușa din stânga."},
+    {"lang": "ro", "scam": false, "text": "Bună, mamă, am ajuns cu bine, totul e în regulă, te sun diseară."}
+  ]
+}

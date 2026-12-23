@@ -21,11 +21,16 @@ export class TranscriptionConfig {
   /** Jobs and sessions are deleted after this. */
   readonly retentionMs: number;
   readonly maxAttempts: number;
+  /**
+   * Shadow scam classifier: a chunk scoring at or above this counts as a classifier hit
+   * in the comparison with the regex. Recorded only, never alerts.
+   */
+  readonly classifierShadowThreshold: number;
 
   constructor(config: ConfigService) {
     const num = (key: string, fallback: number) => Number(config.get<string>(key, String(fallback)));
     this.enabled = config.get<string>("SERVER_TRANSCRIPTION_ENABLED", "false") === "true";
-    this.consentVersion = config.get<string>("SERVER_TRANSCRIPTION_CONSENT_VERSION", "5");
+    this.consentVersion = config.get<string>("SERVER_TRANSCRIPTION_CONSENT_VERSION", "6");
     this.maxQueue = num("TRANSCRIBE_MAX_QUEUE", 6);
     this.jobDeadlineSeconds = num("TRANSCRIBE_JOB_DEADLINE_SECONDS", 120);
     this.maxChunkBytes = num("TRANSCRIBE_MAX_CHUNK_BYTES", 256 * 1024);
@@ -34,6 +39,7 @@ export class TranscriptionConfig {
     this.sessionMaxAgeMs = num("TRANSCRIBE_SESSION_MAX_AGE_MINUTES", 240) * 60_000;
     this.retentionMs = num("TRANSCRIBE_RETENTION_HOURS", 24) * 3_600_000;
     this.maxAttempts = num("TRANSCRIBE_MAX_ATTEMPTS", 2); // must match the worker's JOB_MAX_ATTEMPTS
+    this.classifierShadowThreshold = num("CLASSIFIER_SHADOW_THRESHOLD", 0.95);
     new Logger("TranscriptionConfig").log(
       `server transcription ${this.enabled ? "ENABLED" : "disabled"} (consent v${this.consentVersion}, max queue ${this.maxQueue})`,
     );

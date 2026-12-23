@@ -40,6 +40,12 @@ export const TranscriptionSessionRecordSchema = z.object({
   category: z.string().nullable(),
   score: z.number().nullable(),
   transcriptSnippet: z.string().nullable(),
+  escalatedChunk: z.number().int().nullable(),
+  classifierScore: z.number().min(0).max(1).nullable(),
+  classifierCategory: z.string().nullable(),
+  classifierModel: z.string().nullable(),
+  classifierHitChunk: z.number().int().nullable(),
+  classifierChunks: z.number().int(),
   chunksReceived: z.number().int(),
   chunksDone: z.number().int(),
   endedAt: z.string().datetime().nullable(),
@@ -66,8 +72,31 @@ export const TranscriptionJobRecordSchema = z.object({
   startedAt: z.string().datetime().nullable(),
   finishedAt: z.string().datetime().nullable(),
   error: z.string().nullable(),
+  classifierScore: z.number().min(0).max(1).nullable(),
+  classifierCategory: z.string().nullable(),
+  classifierModel: z.string().nullable(),
 });
 export type TranscriptionJobRecord = z.infer<typeof TranscriptionJobRecordSchema>;
+
+/**
+ * Shadow scam classifier vs. regex, per day and model: anonymous counts kept after the
+ * sessions themselves are deleted (docs/server-transcription.md#scam-classifier-shadow-mode).
+ */
+export const ClassifierShadowDailySchema = z.object({
+  id: z.string().uuid(),
+  day: z.string().date(),
+  model: z.string(),
+  threshold: z.number().min(0).max(1),
+  sessions: z.number().int(),
+  bothHits: z.number().int(),
+  regexOnly: z.number().int(),
+  classifierOnly: z.number().int(),
+  classifierEarlier: z.number().int(),
+  chunks: z.number().int(),
+  createdAt: z.string().datetime(),
+  updatedAt: z.string().datetime(),
+});
+export type ClassifierShadowDaily = z.infer<typeof ClassifierShadowDailySchema>;
 
 // ── API contracts (endpoints land with TranscriptionModule) ──────────────────
 

@@ -24,17 +24,13 @@ export function needsConsent(s: ServerTranscriptionSettings): boolean {
 }
 
 /**
- * Settings → Protection shows the switch when the server offers the feature and the
- * phone isn't high tier — or when it's already on, so it can always be turned off.
- * An unknown tier (benchmark not run yet) shows it.
+ * Settings → Protection shows the switch on every phone when the server offers the
+ * feature (or when it's already on, so it can always be turned off). Slow phones need it
+ * to keep up; on fast ones it buys a more accurate model and the server-side checks.
  */
-export function showServerTranscriptionSetting(
-  s: ServerTranscriptionSettings | undefined,
-  tier: DeviceTier | undefined,
-): boolean {
+export function showServerTranscriptionSetting(s: ServerTranscriptionSettings | undefined): boolean {
   if (!SUPPORTED || !s) return false;
-  if (s.enabled) return true;
-  return s.available && tier !== "high";
+  return s.enabled || s.available;
 }
 
 /** One-time prompt after first launch: low-tier phones only, never once dismissed. */

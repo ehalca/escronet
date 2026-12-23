@@ -66,9 +66,22 @@ export class TranscriptionJob extends BaseEntity {
   @Column({ name: "transcript", type: "text", nullable: true, select: false })
   transcript!: string | null;
 
-  /** Language the worker decoded in; the backend reuses it for the session's next chunks. */
+  /** Language the session should keep, set by the worker only when it is sure of it (forced, or a confident detection); the backend forces it on the session's next chunks. */
   @Column({ name: "result_language", type: "varchar", length: 8, nullable: true })
   resultLanguage!: string | null;
+
+  /**
+   * Shadow scam classifier (laya) verdict for this chunk, written by the worker with the
+   * transcript. Compared with the regex result only; never raises an alert.
+   */
+  @Column({ name: "classifier_score", type: "real", nullable: true })
+  classifierScore!: number | null;
+
+  @Column({ name: "classifier_category", type: "varchar", length: 32, nullable: true })
+  classifierCategory!: string | null;
+
+  @Column({ name: "classifier_model", type: "varchar", length: 32, nullable: true })
+  classifierModel!: string | null;
 
   @Column({ name: "enqueued_at", type: "timestamptz", default: () => "now()" })
   enqueuedAt!: Date;

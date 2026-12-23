@@ -76,13 +76,15 @@ def main() -> None:
                     row = conn.execute(
                         """SELECT status, transcript, audio IS NULL AS audio_cleared, result_language, locked_by,
                                   extract(epoch FROM finished_at - started_at)::float AS took,
-                                  extract(epoch FROM started_at - enqueued_at)::float AS waited
+                                  extract(epoch FROM started_at - enqueued_at)::float AS waited,
+                                  classifier_score, classifier_category
                            FROM transcription_jobs WHERE id = %s""",
                         (n.payload,),
                     ).fetchone()
-                    status, text, cleared, lang, worker, took, waited = row
+                    status, text, cleared, lang, worker, took, waited, cscore, ccat = row
+                    verdict = f" classifier={cscore:.2f}/{ccat}" if cscore is not None else ""
                     print(f"  {f.name:18s} {status:11s} {worker:6s} lang={lang} waited={waited:5.2f}s "
-                          f"took={took:5.2f}s audio_cleared={cleared}  «{text}»")
+                          f"took={took:5.2f}s audio_cleared={cleared}{verdict}  «{text}»")
             for job_id, f in pending.items():
                 status, error = conn.execute(
                     "SELECT status, error FROM transcription_jobs WHERE id = %s", (job_id,)

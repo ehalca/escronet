@@ -3,6 +3,7 @@ import type { DataSourceOptions } from "typeorm";
 import { Alert } from "../entities/alert.entity";
 import { AlertNotification } from "../entities/alert-notification.entity";
 import { Caller } from "../entities/caller.entity";
+import { ClassifierShadowDaily } from "../entities/classifier-shadow-daily.entity";
 import { GuardianLink } from "../entities/guardian-link.entity";
 import { GuardianRelation } from "../entities/guardian-relation.entity";
 import { Report } from "../entities/report.entity";
@@ -14,6 +15,7 @@ export const ENTITIES = [
   Alert,
   AlertNotification,
   Caller,
+  ClassifierShadowDaily,
   GuardianLink,
   GuardianRelation,
   Report,

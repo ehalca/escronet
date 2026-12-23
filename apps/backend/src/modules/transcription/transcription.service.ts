@@ -212,8 +212,9 @@ export class TranscriptionService {
 
     await this.requireQueueCapacity();
 
-    // First chunk: let the worker detect the language (restricted to ru/ro/en); later
-    // chunks reuse it. Forcing a wrong language makes Whisper translate.
+    // Let the worker detect the language (restricted to ru/ro/en) until a chunk reports one
+    // it is sure of, then force that one. The worker leaves result_language NULL for an unsure
+    // detection: forcing a wrong language makes Whisper translate the rest of the call.
     const [lang] = await this.db.query(
       `SELECT result_language FROM transcription_jobs
        WHERE session_id = $1 AND result_language IS NOT NULL

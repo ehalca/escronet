@@ -44,6 +44,32 @@ export class TranscriptionSession extends BaseEntity {
   @Column({ name: "transcript_snippet", type: "text", nullable: true })
   transcriptSnippet!: string | null;
 
+  /** Chunk whose regex match escalated the session. */
+  @Column({ name: "escalated_chunk", type: "integer", nullable: true })
+  escalatedChunk!: number | null;
+
+  // ── Shadow scam classifier (docs/server-transcription.md#scam-classifier-shadow-mode) ──
+  // Recorded for comparison with the regex; rolled up into classifier_shadow_daily when the
+  // session is deleted. Never raises an alert.
+
+  /** Highest chunk score of the session. */
+  @Column({ name: "classifier_score", type: "real", nullable: true })
+  classifierScore!: number | null;
+
+  /** Category of the highest-scoring chunk. */
+  @Column({ name: "classifier_category", type: "varchar", length: 32, nullable: true })
+  classifierCategory!: string | null;
+
+  @Column({ name: "classifier_model", type: "varchar", length: 32, nullable: true })
+  classifierModel!: string | null;
+
+  /** First chunk scoring at or above CLASSIFIER_SHADOW_THRESHOLD. */
+  @Column({ name: "classifier_hit_chunk", type: "integer", nullable: true })
+  classifierHitChunk!: number | null;
+
+  @Column({ name: "classifier_chunks", type: "integer", default: 0 })
+  classifierChunks!: number;
+
   @Column({ name: "chunks_received", type: "integer", default: 0 })
   chunksReceived!: number;
 

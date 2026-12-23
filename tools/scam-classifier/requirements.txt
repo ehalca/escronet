@@ -1,0 +1,9 @@
+# Tools for the scam classifier (not shipped): script generation, synthesis, fine-tuning.
+# Python 3.12. CPU torch is enough for synthesis and a small run; train on a GPU for real data
+# (install the CUDA build of torch instead).
+--extra-index-url https://download.pytorch.org/whl/cpu
+-r ../../apps/transcriber/requirements.txt   # faster-whisper, av, psycopg, torch, laya (+ transformers)
+anthropic==2.23.0     # gen_scripts.py
+pydantic==2.14.4
+piper-tts==1.9.2      # synthesize.py; GPL-3.0, a local dev tool only, never part of the app or the worker image
+numpy==2.5.5

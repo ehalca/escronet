@@ -102,8 +102,8 @@ class Engine:
     def transcribe(self, audio_bytes: bytes, language: str) -> Result:
         """`language` is "auto" (detect among the supported languages) or a code to force.
 
-        The backend sends "auto" for a session's first chunk and then the language that
-        chunk was decoded in (`result_language`), since a call keeps one language.
+        The backend sends "auto" until a chunk reports a settled language (`result_language`,
+        set by the worker only for a confident detection), then forces that language.
         """
         audio = decode_audio(io.BytesIO(audio_bytes), sampling_rate=16000)
         detected = language == "auto" or language not in self.languages
