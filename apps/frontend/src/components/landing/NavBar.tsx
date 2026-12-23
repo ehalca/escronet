@@ -2,7 +2,6 @@
 
 import Link from "next/link";
 import { useTranslation } from "react-i18next";
-import i18n from "i18next";
 import { usePathname } from "next/navigation";
 import { SUPPORTED_LANGUAGES } from "@escronet/i18n";
 import { ShieldIcon } from "./ShieldIcon";
@@ -37,7 +36,6 @@ export function NavBar({ lang }: { lang: string }) {
             <Link
               key={l}
               href={langHref(l)}
-              onClick={() => { void i18n.changeLanguage(l); }}
               className={`px-3 py-1 rounded-md text-sm font-medium transition-colors ${
                 l === lang
                   ? "bg-sky-400 text-navy-900"

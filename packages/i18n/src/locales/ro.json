@@ -166,11 +166,12 @@
       "download": "Descarcă"
     },
     "hero": {
-      "headline": "Oprește Apelurile Frauduloase Înainte să Se Întâmple",
-      "subhead": "Escronet ascultă pe dispozitiv, transcrie în timp real și te alertează — pe tine și un guardian de încredere — în momentul în care un apel devine suspect.",
+      "headline": "Protejează-i pe cei dragi de apelurile frauduloase",
+      "subhead": "Cele mai multe victime ale escrocilor sunt persoane în vârstă. Escronet ascultă apelurile pe telefonul lor, îi avertizează imediat ce un apel devine suspect și te alertează pe tine, ca să poți suna și interveni.",
       "ctaAndroid": "Descarcă pe Android",
       "ctaAndroidBeta": "Beta Închisă",
-      "ctaIos": "Disponibil curând pe iOS"
+      "ctaIos": "Disponibil curând pe iOS",
+      "badgeCloudOptional": "Cloud opțional"
     },
     "features": {
       "title": "De ce Escronet?",
@@ -185,16 +186,76 @@
       "free": {
         "title": "Complet Gratuit",
         "body": "Fără abonamente, fără niveluri premium, fără colectare de date. Escronet este gratuit pentru că protejarea oamenilor nu ar trebui să aibă un preț."
+      },
+      "family": {
+        "title": "Protejează-i pe cei dragi",
+        "body": "Cele mai multe victime ale escrocilor sunt rude în vârstă. Leagă-ți telefonul de al lor și vei ști imediat ce un apel către ei devine suspect, cât timp încă are loc, ca să poți suna și interveni."
       }
     },
     "howItWorks": {
-      "title": "Cum Funcționează",
-      "step1Title": "Apel Detectat",
-      "step1Body": "Escronet detectează un apel primit de la un număr necunoscut și începe monitorizarea.",
-      "step2Title": "Transcriere pe Dispozitiv",
-      "step2Body": "Whisper rulează pe telefonul tău și transformă vorbirea în text. Poți alege în schimb transcrierea pe serverul nostru, care este mai precisă și funcționează și pe telefoanele prea lente pentru asta.",
-      "step3Title": "Alertă Imediată",
-      "step3Body": "Un analizor de cuvinte-cheie caută în transcriere fraze de fraudă, de exemplu cererea unui cod. Dacă găsește una, tu și guardianul tău sunteți alertați imediat."
+      "title": "Cum funcționează",
+      "subtitle": "De la primul sunet până la alerta de pe telefonul guardianului, în șase pași.",
+      "stepLabel": "Pasul {{n}}",
+      "privacyNote": "Sunetul se șterge imediat ce e transformat în text. Apelurile de la contactele tale nu sunt analizate niciodată.",
+      "steps": {
+        "s1": {
+          "title": "Sună un număr necunoscut",
+          "body": "Escronet intervine doar când numărul nu e în contactele tale. Apelurile de la oamenii pe care îi cunoști nu sunt atinse."
+        },
+        "s2": {
+          "title": "Ascultă în bucăți scurte",
+          "body": "După primele 30 de secunde, Escronet ascultă în bucăți de 15 secunde. Fiecare bucată se șterge imediat ce e transformată în text."
+        },
+        "s3": {
+          "title": "Vorbirea devine text",
+          "body": "Whisper transformă vorbirea în text direct pe telefonul tău. Dacă alegi, o face serverul nostru: mai precis și rapid chiar și pe telefoane mai vechi."
+        },
+        "s4": {
+          "title": "Textul e verificat pentru semne de fraudă",
+          "body": "Fiecare bucată e verificată pentru ce urmăresc escrocii: coduri SMS, datele cardului, parole, transferuri de bani și acces la distanță la telefon."
+        },
+        "s5": {
+          "title": "Ești avertizat în timpul apelului",
+          "body": "Peste apel apare un avertisment, chiar și pe ecranul blocat: nu comunica nimic, închide și sună tu la bancă."
+        },
+        "s6": {
+          "title": "Guardianul tău e alertat",
+          "body": "Guardianul tău — de obicei un fiu, o fiică sau un nepot care se pricepe la telefoane — primește imediat o notificare și te poate suna. Vede tipul fraudei, iar cuvintele care au declanșat alerta doar dacă îi permiți."
+        }
+      },
+      "scene": {
+        "unknownNumber": "Număr necunoscut",
+        "notInContacts": "Nu e în contacte",
+        "protectionOn": "Protecție activă",
+        "answer": "Răspunde",
+        "decline": "Respinge",
+        "listening": "Escronet ascultă",
+        "piece": "Bucata {{n}}",
+        "pieceLength": "15 secunde",
+        "deleted": "Sunet șters",
+        "onDevice": "Pe telefonul tău",
+        "onServer": "Pe serverul nostru, dacă alegi",
+        "transcriptBefore": "Da, tocmai a venit un mesaj.",
+        "transcriptPhrase": "Codul este 4 8 1 5",
+        "transcriptAfter": ", e corect?",
+        "category": "Cerere de cod SMS",
+        "risk": "Risc",
+        "riskHigh": "Ridicat",
+        "warningTitle": "APEL FRAUDULOS DETECTAT",
+        "warningBody": "Apelantul cere un cod, o parolă sau datele cardului. NU comunica nimic. Închide apelul.",
+        "warningButton": "Am înțeles",
+        "lockScreen": "Funcționează și pe ecranul blocat",
+        "guardianApp": "Escronet · acum",
+        "guardianTitle": "Posibil apel fraudulos către mama",
+        "guardianBody": "Cerere de cod SMS · apel în curs",
+        "guardianCall": "Sun-o",
+        "guardianExcerpt": "„…codul este ••••…”",
+        "checkCode": "Coduri SMS",
+        "checkCard": "Datele cardului",
+        "checkPassword": "Parole și PIN-uri",
+        "checkTransfer": "Transferuri de bani",
+        "checkRemote": "Acces la distanță"
+      }
     },
     "stats": {
       "title": "În Creștere Zilnică",
@@ -215,7 +276,7 @@
       "q2": "Escronet trimite înregistrările apelurilor mele pe un server?",
       "a2": "Nu implicit: sunetul este prelucrat pe telefonul tău. Poți activa Transcrierea în cloud pentru rezultate mai precise sau dacă telefonul tău este prea lent pentru a analiza apelurile în timp real. Atunci fragmente audio de 15 secunde sunt trimise criptat către serverul nostru, transcrise și șterse imediat. În orice caz, serverul nostru primește alerta: un hash al numărului apelantului, nivelul de risc și, dacă este detectată o fraudă, tipul ei și câteva cuvinte din jurul frazei suspecte, cu cifrele ascunse.",
       "q3": "Ce este un Guardian?",
-      "a3": "Un Guardian este un contact de încredere — un membru al familiei sau un prieten — care primește o notificare push ori de câte ori dispozitivul tău detectează un apel cu risc ridicat. Poate monitoriza alertele tale în timp real prin aplicația Escronet.",
+      "a3": "Un Guardian este cineva de încredere care se descurcă bine cu telefonul — de obicei un membru mai tânăr al familiei, cum ar fi un fiu, o fiică sau un nepot. Escrocii țintesc mai ales persoanele în vârstă, așa că guardianul primește o notificare push ori de câte ori un apel către tine pare cu risc ridicat și te poate suna imediat. Poate urmări alertele tale și în aplicația Escronet.",
       "q4": "Este Escronet disponibil pe iPhone?",
       "a4": "Suportul Android este complet disponibil acum. O versiune iOS axată pe funcțiile Guardian (primirea alertelor pentru persoanele pe care le protejezi) este în curs de dezvoltare activă.",
       "q5": "Este Escronet gratuit?",
@@ -251,15 +312,89 @@
       "terms": "Termeni de utilizare"
     },
     "install": {
-      "title": "Gata în 3 Pași",
-      "step": "Pasul",
-      "s1t": "Descarcă Aplicația",
-      "s1b": "Instalează Escronet din Google Play. Nu este nevoie de email sau parolă — dispozitivul tău este identitatea ta.",
-      "s2t": "Permite Permisiunile",
-      "s2b": "Acordă permisiunile necesare pentru protecție pe dispozitiv. Fiecare permisiune este folosită exclusiv pentru detectarea fraudelor — nimic altceva.",
-      "s2link": "Vezi exact ce solicităm și de ce →",
-      "s3t": "Ești Protejat",
-      "s3b": "Escronet rulează silențios în fundal în timpul apelurilor. Opțional, asociază un Guardian pentru ca un contact de încredere să fie alertat și el."
+      "title": "Gata de folosit în câteva minute",
+      "subtitle": "Instalează-l pe telefonul lor, leagă-l de al tău și vei vedea fiecare apel suspect în timp ce are loc.",
+      "stepLabel": "Pasul {{n}}",
+      "permissionsLink": "Vezi exact ce cerem și de ce →",
+      "steps": {
+        "s1": {
+          "title": "Instalează-l pe telefonul lor",
+          "body": "Instalează Escronet din Google Play pe telefonul persoanei pe care vrei să o protejezi (deocamdată în beta închisă). Fără e-mail și fără parolă: telefonul este identitatea."
+        },
+        "s2": {
+          "title": "Permite accesurile",
+          "body": "Telefon, contacte, microfon, SMS și notificări. Fiecare e folosit doar pentru a detecta apelurile frauduloase, iar Android le cere pe rând, așa că parcurgeți-le împreună."
+        },
+        "s3": {
+          "title": "Lasă avertismentele să apară peste apel",
+          "body": "Activează „Afișare peste alte aplicații”, ca avertismentul să apară deasupra ecranului de apel, chiar în timp ce vorbesc."
+        },
+        "s4": {
+          "title": "Leagă-ți telefonul",
+          "body": "Deschide Escronet pe telefonul tău și scanează codul QR de pe al lor. Acum ești guardianul lor. Și alți membri ai familiei pot deveni guardieni."
+        },
+        "s5": {
+          "title": "Urmărește alertele lor în direct",
+          "body": "Apelurile suspecte apar pe telefonul tău în timp ce au loc: nivelul de risc, tipul fraudei și cât durează apelul. Alerta se actualizează în direct pe parcursul apelului, de la Mediu până la Critic."
+        },
+        "s6": {
+          "title": "Intervino cu un apel",
+          "body": "Când riscul crește, sună-i. Cu apelul în așteptare activat, apelul tău intră cât escrocul e încă pe fir, iar o voce cunoscută e adesea tot ce trebuie ca să rupă presiunea."
+        },
+        "s7": {
+          "title": "Ei aleg ce se împarte",
+          "body": "Două lucruri rămân oprite până acceptă: fragmentele din apeluri pentru tine și transcrierea în cloud. Fiecare explică întâi exact ce se trimite și poate fi oprit oricând."
+        },
+        "s8": {
+          "title": "Ei sunt protejați, tu ești la curent",
+          "body": "Escronet rulează în fundal pe telefonul lor și intervine doar la apelurile de la numere necunoscute. Nu mai e nimic de făcut, nici pentru ei, nici pentru tine."
+        }
+      },
+      "scene": {
+        "install": "Instalează",
+        "installing": "Se instalează…",
+        "open": "Deschide",
+        "noEmail": "Fără e-mail",
+        "noPassword": "Fără parolă",
+        "deviceIdentity": "Telefonul tău este identitatea ta",
+        "permPhoneName": "Telefon",
+        "permPhoneAsk": "Permiți Escronet să inițieze și să gestioneze apeluri telefonice?",
+        "permContactsName": "Contacte",
+        "permContactsAsk": "Permiți Escronet să acceseze agenda?",
+        "permMicName": "Microfon",
+        "permMicAsk": "Permiți Escronet să înregistreze audio?",
+        "permSmsName": "SMS",
+        "permSmsAsk": "Permiți Escronet să trimită și să vadă mesaje SMS?",
+        "permNotificationsName": "Notificări",
+        "permNotificationsAsk": "Permiți Escronet să-ți trimită notificări?",
+        "allow": "Permite",
+        "deny": "Nu permite",
+        "allGranted": "Gata",
+        "settings": "Setări",
+        "overlayTitle": "Afișare peste alte aplicații",
+        "overlayRow": "Permite afișarea peste alte aplicații",
+        "overlayHint": "Permite avertismentului să apară deasupra ecranului de apel.",
+        "callScreen": "Apel în curs",
+        "guardianScanning": "Se așteaptă scanarea de către guardian…",
+        "guardianLinked": "Andrei este acum guardianul tău",
+        "guardianGetsAlerts": "Va fi alertat despre apelurile frauduloase",
+        "settingsTitle": "Setări",
+        "offByDefault": "Ambele sunt oprite până accepți.",
+        "readyCalls": "Numerele necunoscute sunt verificate",
+        "readyGuardian": "Guardianul tău e conectat",
+        "scannerDone": "Cod citit — se conectează…",
+        "theirPhone": "Telefonul mamei",
+        "yourPhone": "Telefonul tău",
+        "protectedName": "Mama",
+        "guardianName": "Andrei",
+        "guardianRole": "guardianul tău",
+        "now": "acum",
+        "twoDaysAgo": "acum 2 zile",
+        "calling": "Se apelează…",
+        "connected": "Conectat",
+        "callWaiting": "Apel în așteptare",
+        "callHint": "Apelul tău intră cât ea e încă pe fir cu escrocul."
+      }
     },
     "permissionsPage": {
       "title": "Permisiunile Aplicației",

@@ -1,114 +1,45 @@
 "use client";
 
-import Link from "next/link";
-import { motion } from "framer-motion";
 import { useTranslation } from "react-i18next";
-import i18n from "i18next";
+import { ScrollStory, type StoryStep } from "./scroll-story/ScrollStory";
+import { INSTALL_COMPANIONS, INSTALL_SCENES } from "./install/scenes";
 
+// Told to the guardian: steps 1–4 and 7–8 happen on the protected person's phone,
+// 5–6 on the guardian's own.
 const STEPS = [
-  {
-    icon: "📥",
-    key: "s1",
-    color: "text-sky-400",
-    bg: "bg-sky-400/10",
-    border: "border-sky-400/30",
-    link: null,
-  },
-  {
-    icon: "🔐",
-    key: "s2",
-    color: "text-purple-400",
-    bg: "bg-purple-400/10",
-    border: "border-purple-400/30",
-    link: "permissions",
-  },
-  {
-    icon: "✅",
-    key: "s3",
-    color: "text-green-400",
-    bg: "bg-green-400/10",
-    border: "border-green-400/30",
-    link: null,
-  },
+  { key: "s1", accent: "text-sky-400", dot: "bg-sky-400", phone: "theirPhone" },
+  { key: "s2", accent: "text-purple-400", dot: "bg-purple-400", phone: "theirPhone" },
+  { key: "s3", accent: "text-red-400", dot: "bg-red-400", phone: "theirPhone" },
+  { key: "s4", accent: "text-emerald-400", dot: "bg-emerald-400", phone: "theirPhone" },
+  { key: "s5", accent: "text-orange-400", dot: "bg-orange-400", phone: "yourPhone" },
+  { key: "s6", accent: "text-rose-400", dot: "bg-rose-400", phone: "yourPhone" },
+  { key: "s7", accent: "text-amber-400", dot: "bg-amber-400", phone: "theirPhone" },
+  { key: "s8", accent: "text-teal-400", dot: "bg-teal-400", phone: "theirPhone" },
 ] as const;
 
-const stepVariants = {
-  hidden: { opacity: 0, x: -20 },
-  visible: (i: number) => ({
-    opacity: 1,
-    x: 0,
-    transition: { duration: 0.6, delay: i * 0.2, ease: "easeOut" },
-  }),
-};
-
 export function InstallSection() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const lang = i18n.language ?? "en";
 
+  const steps: StoryStep[] = STEPS.map(({ phone: _phone, ...s }) => ({
+    ...s,
+    title: t(`landing.install.steps.${s.key}.title`),
+    body: t(`landing.install.steps.${s.key}.body`),
+    ...(s.key === "s2" && {
+      link: { href: lang === "en" ? "/permissions" : `/${lang}/permissions`, label: t("landing.install.permissionsLink") },
+    }),
+  }));
+
   return (
-    <section className="py-24 px-6">
-      <div className="max-w-4xl mx-auto">
-        <motion.div
-          initial={{ opacity: 0, y: 20 }}
-          whileInView={{ opacity: 1, y: 0 }}
-          viewport={{ once: true, margin: "-80px" }}
-          transition={{ duration: 0.6 }}
-          className="text-center mb-16"
-        >
-          <h2 className="text-3xl sm:text-4xl font-bold text-white">
-            {t("landing.install.title")}
-          </h2>
-        </motion.div>
-
-        <div className="flex flex-col gap-0">
-          {STEPS.map((step, i) => (
-            <div key={step.key} className="flex gap-6 items-start">
-              <div className="flex flex-col items-center flex-shrink-0">
-                <motion.div
-                  custom={i}
-                  variants={stepVariants}
-                  initial="hidden"
-                  whileInView="visible"
-                  viewport={{ once: true, margin: "-60px" }}
-                  className={`w-14 h-14 rounded-2xl ${step.bg} border ${step.border} flex items-center justify-center text-2xl z-10`}
-                >
-                  {step.icon}
-                </motion.div>
-                {i < STEPS.length - 1 && (
-                  <div className="w-px h-12 bg-navy-700 my-1" />
-                )}
-              </div>
-
-              <motion.div
-                custom={i}
-                variants={stepVariants}
-                initial="hidden"
-                whileInView="visible"
-                viewport={{ once: true, margin: "-60px" }}
-                className="pb-10 flex-1"
-              >
-                <div className={`text-xs font-bold uppercase tracking-widest ${step.color} mb-1`}>
-                  {t("landing.install.step")} {i + 1}
-                </div>
-                <h3 className="text-xl font-bold text-white mb-2">
-                  {t(`landing.install.${step.key}t`)}
-                </h3>
-                <p className="text-muted leading-relaxed mb-3">
-                  {t(`landing.install.${step.key}b`)}
-                </p>
-                {step.link && (
-                  <Link
-                    href={lang === "en" ? `/${step.link}` : `/${lang}/${step.link}`}
-                    className={`inline-flex items-center gap-1 text-sm font-medium ${step.color} hover:underline`}
-                  >
-                    {t(`landing.install.${step.key}link`)}
-                  </Link>
-                )}
-              </motion.div>
-            </div>
-          ))}
-        </div>
-      </div>
-    </section>
+    <ScrollStory
+      id="setup"
+      title={t("landing.install.title")}
+      subtitle={t("landing.install.subtitle")}
+      steps={steps}
+      scenes={INSTALL_SCENES}
+      companions={INSTALL_COMPANIONS}
+      phoneLabels={STEPS.map((s) => t(`landing.install.scene.${s.phone}`))}
+      stepLabel={(n) => t("landing.install.stepLabel", { n })}
+    />
   );
 }

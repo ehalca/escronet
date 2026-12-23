@@ -13,6 +13,17 @@ function CodeIcon() {
   );
 }
 
+function FamilyIcon() {
+  return (
+    <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+      <circle cx="9" cy="7" r="3" />
+      <path d="M3 21v-1a6 6 0 0 1 12 0v1" />
+      <circle cx="17" cy="9" r="2.5" />
+      <path d="M15.5 14.2A5 5 0 0 1 21 19v2" />
+    </svg>
+  );
+}
+
 function HeartIcon() {
   return (
     <svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor">
@@ -22,6 +33,14 @@ function HeartIcon() {
 }
 
 const FEATURES = [
+  {
+    icon: "family",
+    key: "family",
+    gradient: "from-emerald-500/25 to-teal-500/10",
+    border: "border-emerald-400/30",
+    iconBg: "bg-emerald-500/15",
+    iconColor: "text-emerald-400",
+  },
   {
     icon: "shield",
     key: "privacy",
@@ -65,6 +84,7 @@ function FeatureIcon({ icon, iconBg, iconColor }: { icon: string; iconBg: string
       {icon === "shield" && <ShieldIcon size={26} />}
       {icon === "code" && <CodeIcon />}
       {icon === "heart" && <HeartIcon />}
+      {icon === "family" && <FamilyIcon />}
     </div>
   );
 }
@@ -92,7 +112,7 @@ export function FeaturesSection() {
           initial="hidden"
           whileInView="visible"
           viewport={{ once: true, margin: "-80px" }}
-          className="grid grid-cols-1 md:grid-cols-3 gap-6"
+          className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6"
         >
           {FEATURES.map((f) => (
             <motion.div

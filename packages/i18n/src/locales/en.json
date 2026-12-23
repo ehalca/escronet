@@ -166,11 +166,12 @@
       "download": "Download"
     },
     "hero": {
-      "headline": "Stop Scam Calls Before They Happen",
-      "subhead": "Escronet listens on-device, transcribes in real time, and alerts you — and a trusted guardian — the moment a call turns suspicious.",
+      "headline": "Protect Your Loved Ones from Scam Calls",
+      "subhead": "Most scam victims are older people. Escronet listens to calls on their phone, warns them the moment a call turns suspicious, and alerts you, so you can call and step in.",
       "ctaAndroid": "Get on Android",
       "ctaAndroidBeta": "Closed Beta",
-      "ctaIos": "Coming to iOS"
+      "ctaIos": "Coming to iOS",
+      "badgeCloudOptional": "Cloud optional"
     },
     "features": {
       "title": "Why Escronet?",
@@ -185,16 +186,76 @@
       "free": {
         "title": "Completely Free",
         "body": "No subscriptions, no premium tiers, no data harvesting. Escronet is free because protecting people shouldn't have a price."
+      },
+      "family": {
+        "title": "Protect the people you love",
+        "body": "Most scam victims are older relatives. Link your phone to theirs and you'll know the moment a call to them turns suspicious, while it's still happening, so you can call and step in."
       }
     },
     "howItWorks": {
       "title": "How It Works",
-      "step1Title": "Call Detected",
-      "step1Body": "Escronet notices an incoming call from an unknown number and begins monitoring.",
-      "step2Title": "On-Device Transcription",
-      "step2Body": "Whisper runs on your phone and turns speech into text. You can opt in to transcription on our server instead, which is more accurate and also works on phones too slow for that.",
-      "step3Title": "Instant Alert",
-      "step3Body": "A keyword analyser checks the transcript for scam phrases, such as a request for a code. If it finds one, you and your guardian are alerted immediately."
+      "subtitle": "From the first ring to the alert on your guardian's phone, in six steps.",
+      "stepLabel": "Step {{n}}",
+      "privacyNote": "Audio is deleted as soon as it is turned into text. Calls from your contacts are never analysed.",
+      "steps": {
+        "s1": {
+          "title": "An unknown number calls",
+          "body": "Escronet steps in only when the number isn't in your contacts. Calls from people you know are left alone."
+        },
+        "s2": {
+          "title": "It listens in short pieces",
+          "body": "After the first 30 seconds, Escronet listens in 15-second pieces. Each piece is deleted as soon as it's turned into text."
+        },
+        "s3": {
+          "title": "Speech becomes text",
+          "body": "Whisper turns speech into text right on your phone. If you opt in, our server does it instead: more accurate, and fast even on older phones."
+        },
+        "s4": {
+          "title": "The text is checked for scam signs",
+          "body": "Each piece is checked for what scammers are after: SMS codes, card details, passwords, money transfers and remote access to your phone."
+        },
+        "s5": {
+          "title": "You're warned during the call",
+          "body": "A warning appears over the call, even on the lock screen: don't share anything, hang up, and call your bank yourself."
+        },
+        "s6": {
+          "title": "Your guardian is alerted",
+          "body": "Your guardian — usually a son, daughter or grandchild who knows their way around phones — gets a notification right away and can call you. They see the scam type, and the words that triggered it only if you allow it."
+        }
+      },
+      "scene": {
+        "unknownNumber": "Unknown number",
+        "notInContacts": "Not in your contacts",
+        "protectionOn": "Protection on",
+        "answer": "Answer",
+        "decline": "Decline",
+        "listening": "Escronet is listening",
+        "piece": "Piece {{n}}",
+        "pieceLength": "15 seconds",
+        "deleted": "Audio deleted",
+        "onDevice": "On your phone",
+        "onServer": "On our server, if you opt in",
+        "transcriptBefore": "Yes, a message just came.",
+        "transcriptPhrase": "The code is 4 8 1 5",
+        "transcriptAfter": ", is that right?",
+        "category": "SMS code request",
+        "risk": "Risk",
+        "riskHigh": "High",
+        "warningTitle": "SCAM CALL DETECTED",
+        "warningBody": "The caller is asking for a code, password or card details. Do NOT share anything. Hang up.",
+        "warningButton": "OK, I understand",
+        "lockScreen": "Works on the lock screen too",
+        "guardianApp": "Escronet · now",
+        "guardianTitle": "Possible scam call to Mom",
+        "guardianBody": "SMS code request · call in progress",
+        "guardianCall": "Call her",
+        "guardianExcerpt": "“…the code is ••••…”",
+        "checkCode": "SMS codes",
+        "checkCard": "Card details",
+        "checkPassword": "Passwords and PINs",
+        "checkTransfer": "Money transfers",
+        "checkRemote": "Remote access"
+      }
     },
     "stats": {
       "title": "Growing Every Day",
@@ -215,7 +276,7 @@
       "q2": "Does Escronet send my call audio to a server?",
       "a2": "Not by default: audio is processed on your phone. You can turn on Cloud transcription for more accurate results, or if your phone is too slow to analyse calls in real time. Then 15-second audio segments are sent encrypted to our server, transcribed and deleted right away. In every case, our server receives the alert: a hash of the caller's number, the risk level and, if a scam is detected, its type and the few words around the suspicious phrase, with digits hidden.",
       "q3": "What is a Guardian?",
-      "a3": "A Guardian is a trusted contact — a family member or friend — who receives a push notification whenever your device detects a high-risk call. They can monitor your alerts in real time through the Escronet app.",
+      "a3": "A Guardian is someone you trust who is comfortable with phones — usually a younger family member, such as a son, daughter or grandchild. Scammers mostly target older people, so the guardian gets a push notification whenever a call to you looks high-risk, and can call you straight away. They can also follow your alerts in the Escronet app.",
       "q4": "Is Escronet available on iPhone?",
       "a4": "Android support is fully available now. An iOS version scoped to Guardian features (receiving alerts for people you protect) is in active development.",
       "q5": "Is Escronet free?",
@@ -251,15 +312,89 @@
       "terms": "Terms of Use"
     },
     "install": {
-      "title": "Up and Running in 3 Steps",
-      "step": "Step",
-      "s1t": "Download the App",
-      "s1b": "Install Escronet from Google Play. No email or password needed — your device is your identity.",
-      "s2t": "Allow Permissions",
-      "s2b": "Grant the permissions needed for on-device protection. Every permission is used solely for scam detection — nothing else.",
-      "s2link": "See exactly what we request and why →",
-      "s3t": "You're Protected",
-      "s3b": "Escronet runs silently in the background during calls. Optionally pair a Guardian so a trusted contact is also alerted."
+      "title": "Up and Running in Minutes",
+      "subtitle": "Set it up on their phone, link it to yours, and you'll see every suspicious call as it happens.",
+      "stepLabel": "Step {{n}}",
+      "permissionsLink": "See exactly what we request and why →",
+      "steps": {
+        "s1": {
+          "title": "Install it on their phone",
+          "body": "Install Escronet from Google Play on the phone of the person you want to protect (closed beta for now). No email and no password: the phone is the identity."
+        },
+        "s2": {
+          "title": "Allow the permissions",
+          "body": "Phone, contacts, microphone, SMS and notifications. Each one is used only to detect scam calls, and Android asks for each of them, so go through them together."
+        },
+        "s3": {
+          "title": "Let warnings appear over calls",
+          "body": "Turn on “Display over other apps” so the scam warning shows on top of their call screen, even while they're talking."
+        },
+        "s4": {
+          "title": "Link your phone",
+          "body": "Open Escronet on your own phone and scan the QR code on theirs. You're now their guardian. Other family members can join as guardians too."
+        },
+        "s5": {
+          "title": "Watch their alerts live",
+          "body": "Suspicious calls show up on your phone while they're happening: the risk level, the type of scam and how long the call has lasted. The alert updates live as the call goes on, from Medium up to Critical."
+        },
+        "s6": {
+          "title": "Step in with a call",
+          "body": "When the risk climbs, call them. With call waiting on, your call rings through while the scammer is still on the line, and a familiar voice is often all it takes to break the pressure."
+        },
+        "s7": {
+          "title": "They choose what's shared",
+          "body": "Two things stay off until they agree: showing you call excerpts, and cloud transcription. Each one explains first exactly what is sent, and can be turned off at any time."
+        },
+        "s8": {
+          "title": "They're protected, you're in the loop",
+          "body": "Escronet runs in the background on their phone and steps in only on calls from unknown numbers. There's nothing else to do on either side."
+        }
+      },
+      "scene": {
+        "install": "Install",
+        "installing": "Installing…",
+        "open": "Open",
+        "noEmail": "No email",
+        "noPassword": "No password",
+        "deviceIdentity": "Your phone is your identity",
+        "permPhoneName": "Phone",
+        "permPhoneAsk": "Allow Escronet to make and manage phone calls?",
+        "permContactsName": "Contacts",
+        "permContactsAsk": "Allow Escronet to access your contacts?",
+        "permMicName": "Microphone",
+        "permMicAsk": "Allow Escronet to record audio?",
+        "permSmsName": "SMS",
+        "permSmsAsk": "Allow Escronet to send and view SMS messages?",
+        "permNotificationsName": "Notifications",
+        "permNotificationsAsk": "Allow Escronet to send you notifications?",
+        "allow": "Allow",
+        "deny": "Don't allow",
+        "allGranted": "All set",
+        "settings": "Settings",
+        "overlayTitle": "Display over other apps",
+        "overlayRow": "Allow display over other apps",
+        "overlayHint": "Lets the scam warning appear on top of the call screen.",
+        "callScreen": "Call in progress",
+        "guardianScanning": "Waiting for your guardian to scan…",
+        "guardianLinked": "Andrei is now your guardian",
+        "guardianGetsAlerts": "He'll be alerted about scam calls",
+        "settingsTitle": "Settings",
+        "offByDefault": "Both are off until you agree.",
+        "readyCalls": "Unknown numbers are checked",
+        "readyGuardian": "Your guardian is linked",
+        "scannerDone": "Code read — linking…",
+        "theirPhone": "Mom's phone",
+        "yourPhone": "Your phone",
+        "protectedName": "Mom",
+        "guardianName": "Andrei",
+        "guardianRole": "your guardian",
+        "now": "now",
+        "twoDaysAgo": "2 days ago",
+        "calling": "Calling…",
+        "connected": "Connected",
+        "callWaiting": "Call waiting",
+        "callHint": "Your call rings through while she's still on the line with the scammer."
+      }
     },
     "permissionsPage": {
       "title": "App Permissions",

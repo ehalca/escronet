@@ -8,7 +8,6 @@ const TECH_BADGES = [
   "Whisper STT",
   "ONNX Runtime",
   "On-device ML",
-  "Zero Cloud",
 ];
 
 function PhoneMockup() {
@@ -90,7 +89,7 @@ function PhoneMockup() {
 
         {/* Guardian notification */}
         <div className="rounded-xl bg-sky-900/30 border border-sky-500/30 p-2.5">
-          <p className="text-[9px] text-sky-300 font-medium">👤 Guardian alerted — Maria</p>
+          <p className="text-[9px] text-sky-300 font-medium">👤 Guardian alerted — Andrei</p>
         </div>
       </div>
 
@@ -178,7 +177,7 @@ export function HeroSection() {
 
           {/* Tech badges */}
           <div className="flex flex-wrap gap-2">
-            {TECH_BADGES.map((b) => (
+            {[...TECH_BADGES, t("landing.hero.badgeCloudOptional")].map((b) => (
               <span
                 key={b}
                 className="px-2.5 py-1 rounded-full text-xs text-muted border border-navy-700 bg-navy-800/60"
