@@ -75,6 +75,7 @@ All tRPC handlers must implement entry point functions with only 1 paramater (in
 - [Push Notifications](docs/push-notifications.md) — FCM v22 modular API, Android channel requirements, notification tap navigation, foreground refresh, iOS APNs migration path
 - [Authentication](docs/auth.md) — EC P-256 device identity, Firebase Custom Auth flow, `waitForInitialAuthState` pattern, iOS migration notes, setup checklist
 - [SMS OTP Banner](docs/sms-otp-banner.md) — OTP detection heuristic, Android overlay implementation, permissions, iOS limitations and alternatives
+- [CI/CD and versioning](docs/ci-cd.md) — workflows, API levels and the update policy, expand → mobile release → contract for breaking changes, store gate, blue/green deploy without staging (agreed design, not implemented yet)
 - [Server transcription](docs/server-transcription.md) — opt-in cloud transcription for slow phones: device performance tiers, consent, Postgres job queue, GPU worker, privacy and legal copy changes (draft)
 
 #UI
