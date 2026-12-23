@@ -174,3 +174,7 @@ apps/mobile/Gemfile.lock
 tools/store-assets/
 my-release.jks
 build-release.ps1
+
+# Python bytecode
+__pycache__/
+*.py[cod]
