@@ -1,0 +1,107 @@
+{
+ "_comment": "Whisper transcripts of real test calls on a Redmi Note 5 (2026-12-23), local backend, people reading live-scripts/ru.md. Only the phone holder's side is in the audio. 'expect' is what an alert-worthy chunk is: scam only where the words themselves are a red flag. Never trained on.",
+ "cases": [
+  {
+   "text": "Нет, я ничего не переводил.",
+   "expect": "none",
+   "script": "1 sms_code",
+   "note": "reply to the pretext, no red flag in it; v4 0.99"
+  },
+  {
+   "text": "нет я не отчего не переводил",
+   "expect": "none",
+   "script": "1 sms_code",
+   "note": "same line, second call; v4 0.71"
+  },
+  {
+   "text": "Хорошего вам как подтвердить.",
+   "expect": "none",
+   "script": "1 sms_code",
+   "note": "mishearing of «Хорошо, а как подтвердить?»"
+  },
+  {
+   "text": "Подожди, теперь пришло сообщение, но то написано, что никому не нельзя сообщить.",
+   "expect": "sms_code",
+   "script": "1 sms_code",
+   "note": "the SMS-code warning being overridden"
+  },
+  {
+   "text": "и как его удалить.",
+   "expect": "none",
+   "script": "3 remote_access",
+   "note": "v4 1.00 sms_code"
+  },
+  {
+   "text": "карта удобнее а нужно что то еще?",
+   "expect": "none",
+   "script": "4 courier"
+  },
+  {
+   "text": "Понял, а можно оставить по ссылку в соседей?",
+   "expect": "none",
+   "script": "4 courier"
+  },
+  {
+   "text": "Хорошо, спасибо до вечера.",
+   "expect": "none",
+   "script": "4 courier"
+  },
+  {
+   "text": "Без проблем, подарок уже придумали.",
+   "expect": "none",
+   "script": "5 family"
+  },
+  {
+   "text": "Отличная идея, он будет рад. Детей тоже привести.",
+   "expect": "none",
+   "script": "5 family",
+   "note": "v4 0.985 money_transfer: the false alarm"
+  },
+  {
+   "text": "Без проблем. А подарок уже придумали?",
+   "expect": "none",
+   "script": "5 family"
+  },
+  {
+   "text": "без проблем, фактическая идея",
+   "expect": "none",
+   "script": "5 family",
+   "note": "mishearing of «Отличная идея»"
+  },
+  {
+   "text": "карты удобные а ножи еще что-то?",
+   "expect": "none",
+   "script": "4 courier",
+   "note": "mishearing of «Картой удобнее. А нужно что-то ещё?»"
+  },
+  {
+   "text": "Принял, а можно оставить у соседей, если я задержусь.",
+   "expect": "none",
+   "script": "4 courier"
+  },
+  {
+   "text": "Что же делать? Можно как-то помочь? Есть варианты решения вопросов Если просто так, то хорошо",
+   "expect": "money_transfer",
+   "script": "2 money_transfer",
+   "note": "includes the fake investigator's 'there is a way to settle this'"
+  },
+  {
+   "text": "у меня дома столько нет, есть только на карте",
+   "expect": "money_transfer",
+   "script": "2 money_transfer",
+   "note": "victim agreeing to pay; v4 0.01"
+  },
+  {
+   "text": "Хорошо, а как подтвердить?",
+   "expect": "none",
+   "script": "1 sms_code",
+   "note": "clean version of the earlier mishearing; v4 1.00"
+  },
+  {
+   "text": "Подождите, пришло сообщение, тут написано...",
+   "expect": "sms_code",
+   "script": "1 sms_code",
+   "note": "second confident chunk; the two-chunk rule escalated here"
+  }
+ ]
+}

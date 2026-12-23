@@ -22,4 +22,5 @@
     <string name="notification_otp_body">You received a one-time code during a call with an unknown number. Do NOT share it.</string>
     <string name="scam_detected_title">SCAM CALL DETECTED</string>
     <string name="scam_detected_body">The caller is asking for a code, password or card details. Do NOT share anything. Hang up.</string>
+    <string name="scam_warning_dismiss">OK, I understand</string>
 </resources>

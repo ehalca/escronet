@@ -89,10 +89,14 @@ def relabel(rows: list[dict], mode: str) -> list[dict]:
     pretext: in a scam call, every chunk up to and including the last flagged one takes the call's
              category, so the scammer's opening (bank security, accident, prize) counts as scam.
              Chunks after the last flagged one (goodbyes) stay "none". Ordinary calls are unchanged.
+    heard:   pretext, but only where the caller is in the audio (mode leak/speaker). In handset
+             chunks only the user is heard, and their early replies ("Bring the kids too.") carry
+             no sign of the scam: those keep their flag label. pretext taught the model that any
+             short reply in a family-sounding call is a scam (live test, 2026-12-23).
     """
     if mode == "flag":
         return rows
-    if mode != "pretext":
+    if mode not in ("pretext", "heard"):
         raise ValueError(f"unknown label mode {mode}")
     last: dict[str, int] = {}
     for r in rows:
@@ -100,6 +104,9 @@ def relabel(rows: list[dict], mode: str) -> list[dict]:
             last[r["call_id"]] = max(last.get(r["call_id"], -1), r["chunk"])
     out = []
     for r in rows:
+        if mode == "heard" and r.get("mode") == "handset":
+            out.append(r)
+            continue
         if r["call_label"] != "none" and r["chunk"] <= last.get(r["call_id"], -1):
             r = {**r, "label": r["call_label"]}
         out.append(r)

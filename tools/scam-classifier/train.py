@@ -115,7 +115,7 @@ def main() -> None:
     ap.add_argument("--max-steps", type=int, default=0, help="stop early (smoke test)")
     ap.add_argument("--log-every", type=int, default=50, help="print the loss every N steps")
     ap.add_argument("--seed", type=int, default=13)
-    ap.add_argument("--label", choices=("flag", "pretext"), default="flag", help="chunk labelling rule, see common.relabel")
+    ap.add_argument("--label", choices=("flag", "pretext", "heard"), default="flag", help="chunk labelling rule, see common.relabel")
     ap.add_argument("--device", default="auto")
     args = ap.parse_args()
 

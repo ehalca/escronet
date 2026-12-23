@@ -300,7 +300,22 @@ class CallDetectionForegroundService : Service() {
                 .setStyle(NotificationCompat.BigTextStyle().bigText(getString(R.string.scam_detected_body)))
                 .setPriority(NotificationCompat.PRIORITY_MAX)
                 .setCategory(NotificationCompat.CATEGORY_ALARM)
+                // Readable on the lock screen: it's a warning, not private content.
+                .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
                 .setAutoCancel(true)
+                .apply {
+                    // Fallback for when the service may not start an activity: on a locked
+                    // phone Android opens the warning screen from the notification itself.
+                    // Only during the call; a late result after hang-up stays a notification.
+                    if (isMonitoringCall) {
+                        val pi = PendingIntent.getActivity(
+                            this@CallDetectionForegroundService, SCAM_NOTIF_ID,
+                            ScamWarningActivity.intent(this@CallDetectionForegroundService, R.string.scam_detected_title, R.string.scam_detected_body),
+                            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+                        )
+                        setFullScreenIntent(pi, true)
+                    }
+                }
                 .build()
         )
     }
@@ -769,6 +784,13 @@ class CallDetectionForegroundService : Service() {
         Log.d(TAG, "showWarningOverlay: overlayView=${overlayView != null} canDrawOverlays=$canDraw foregrounded=$foregrounded")
         if (overlayView != null) return
         if (!canDraw || (skipIfForegrounded && foregrounded)) return
+        // Overlay windows are never drawn above the lock screen, and a call answered from
+        // the lock screen stays locked: show the warning as an activity allowed there instead.
+        if (ScamWarningActivity.isLocked(this)) {
+            val shown = ScamWarningActivity.show(this, titleRes, bodyRes)
+            Log.d(TAG, "showWarningOverlay: phone locked — warning activity started=$shown")
+            return
+        }
 
         val dp = resources.displayMetrics.density
         val dm = resources.displayMetrics
@@ -841,6 +863,7 @@ class CallDetectionForegroundService : Service() {
     }
 
     private fun hideOtpOverlay() {
+        ScamWarningActivity.dismiss()
         stopOverlayPulse()
         overlayView?.let {
             try {

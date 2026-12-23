@@ -377,7 +377,23 @@ The backend log line per chunk adds `classifier=<score>/<category>` and ` (disag
 
 **Our own model** ([tools/scam-classifier](../tools/scam-classifier/README.md)): Claude writes ro/ru/en call scripts (scams common in Moldova, plus hard negatives such as a courier asking for the delivery code), Piper reads them aloud, they're mixed as the phone's microphone hears them (caller silent, faint or on speakerphone), encoded like the upload and transcribed by the worker's own `Engine`. `jhu-clsp/mmBERT-base` (laya-multilingual's encoder) is fine-tuned on the 15 s chunks with five labels; the score is `1 - p(none)`. Run it next to laya in shadow mode with `CLASSIFIER=finetuned CLASSIFIER_MODEL=<dir>` (one classifier per worker). It's judged on the hand-written transcripts, never trained on; synthetic speech is cleaner than real calls, so real data still decides going live.
 
-**Going live** (not done): escalate only when the regex found nothing and the classifier scored ≥ the threshold, to a level below HIGH, and update the privacy page, which today says the classifier "does not trigger alerts".
+**Real-phone test (2026-12-23, Redmi Note 5, local stack).** Five scripted ru calls (`tools/scam-classifier/live-scripts/ru.md`), the fine-tuned model v4 in the worker:
+
+- **Only the phone holder's voice is recorded.** Even on speakerphone with mute off, none of the caller's lines reached the transcript; call audio processing removes the loudspeaker from the microphone. A 15 s chunk holds one short user line (2–6 s of speech). The classifier must judge the user's replies alone; the regex, written for the caller's words, matched nothing in any call.
+- **One confident chunk is not enough.** v4 scored 0.985 on «Отличная идея, он будет рад. Детей тоже привести.» in a family call, and 0.99–1.00 on short replies in scam calls that carry no red flag. Requiring two chunks ≥ the threshold removed those and still escalated the bank/SMS script on the right line («пришло сообщение, тут написано, что код никому нельзя сообщать»).
+- **Missed:** the victim agreeing to pay («есть только на карте») scores ~0. v6 adds victim-side scam scripts for this.
+- The language lock held: every call stayed Russian from the first settled chunk.
+- Alerts reached the guardian (emulator) and the victim's phone, unlocked (overlay) and locked (`ScamWarningActivity`, see [android.md](android.md)).
+
+**Local test modes (backend, ignored in production).** Each is off unless set in `apps/backend/.env`; with `NODE_ENV=production` the backend logs an error and ignores it.
+
+| Setting | Effect |
+|---|---|
+| `TRANSCRIBE_DEBUG_KEEP_TRANSCRIPTS=true` | Keeps each chunk's transcript in `transcription_jobs` after analysis (deleted with the job at retention), so test calls can be read back |
+| `CLASSIFIER_DEBUG_ALERTS=true` | A classifier score ≥ `CLASSIFIER_SHADOW_THRESHOLD` escalates the call like a regex match (alert, guardian push). Categories: `sms_code` → `SMS_CODE_REQUEST`, `card_or_password` → `CREDENTIAL_REQUEST`, `money_transfer` → `MONEY_TRANSFER`, `remote_access` → `TECH_SUPPORT`; the excerpt is the chunk's start, digits masked |
+| `CLASSIFIER_DEBUG_ALERT_CHUNKS` (default 2) | With the above: how many chunks of the call must score ≥ the threshold before it escalates |
+
+**Going live** (not done): escalate only when the regex found nothing and at least two chunks scored ≥ the threshold (as `CLASSIFIER_DEBUG_ALERT_CHUNKS`), possibly to a level below HIGH, and update the privacy page, which today says the classifier "does not trigger alerts".
 
 **Worker settings:** `CLASSIFIER=laya` or `finetuned` (default `off`), `CLASSIFIER_MODEL`, `CLASSIFIER_THREADS` (default 4). The model (~650 MB) downloads into `HF_HOME` on first start; RAM ~1.5 GB. A classifier that fails to load or to answer is logged and skipped; it never costs a transcript. laya makes no network calls besides the Hugging Face download (checked in its source); the image sets `HF_HUB_DISABLE_TELEMETRY=1`.
 

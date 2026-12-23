@@ -135,12 +135,15 @@ The classifier identifies known scam patterns in the transcript. Categories are 
 | Category | Description | Implemented |
 |---|---|---|
 | `FAKE_DELIVERY` | Caller impersonates a courier or delivery service to extract personal or payment details | ✅ |
-| `FAKE_CREDIT` | Caller impersonates a bank or lender offering fake loans, credits, or financial products | — |
+| `FAKE_CREDIT` | A loan "taken in your name", or pressure to take a "counter-loan" to cancel it | ✅ |
 | `FAKE_TICKET` | Caller claims the USER has won a prize, lottery, or voucher requiring action to claim | ✅ |
 | `SMS_CODE_REQUEST` | Caller socially engineers the USER into reading out an OTP or SMS verification code | ✅ |
 | `CREDENTIAL_REQUEST` | Caller asks for a password, PIN, or login credentials | ✅ |
-| `BANK_IMPERSONATION` | Caller asks for card number, CVV, IBAN, or a money transfer | ✅ |
-| `TECH_SUPPORT` | Caller asks for remote access (AnyDesk, TeamViewer, screen sharing) | ✅ |
+| `BANK_IMPERSONATION` | Caller asks for card number, CVV, IBAN, a money transfer, a "safe"/"reserve" account, cash for a courier, or names the bank's security service | ✅ |
+| `AUTHORITY_IMPERSONATION` | Police, SIS, BNM or cyber-crime centre scripts: "secret of the investigation", "help us catch", property to be seized, terrorism financing, "don't tell the bank teller" | ✅ |
+| `TELECOM_IMPERSONATION` | Mobile operator scripts: SIM blocked or expiring, eSIM transfer, contract update, operator name followed by a code or app request | ✅ |
+| `INVESTMENT_SCAM` | Guaranteed income, income per day, trading platform, personal analyst or broker, withdrawal fee, gas/oil/crypto investment, trading bot | ✅ |
+| `TECH_SUPPORT` | Remote access (AnyDesk, TeamViewer, RustDesk), screen sharing, accessibility permissions, apps from a link, turning off Play Protect | ✅ |
 | `UNKNOWN_SCAM` | Classifier indicates scam with high confidence but no specific category matched | — (needs an ML classifier) |
 
 A call may trigger multiple categories across chunks. All matched categories are included in the output. *(Current implementation: first matching category per chunk only.)*

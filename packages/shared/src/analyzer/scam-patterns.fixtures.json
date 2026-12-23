@@ -66,6 +66,110 @@
       "text": "Мама, я попал в аварию, срочно нужны деньги.",
       "category": null,
       "note": "known gap: no pattern yet"
+    },
+    {
+      "text": "он сказал перевести всё на безопасный счёт до вечера",
+      "category": "BANK_IMPERSONATION"
+    },
+    {
+      "text": "Mi-a zis să mut banii pe un cont sigur al băncii.",
+      "category": "BANK_IMPERSONATION"
+    },
+    {
+      "text": "Хорошо, деньги передам вашему сотруднику у подъезда.",
+      "category": "BANK_IMPERSONATION"
+    },
+    {
+      "text": "Звонили из службы безопасности банка, сказали карта заблокирована.",
+      "category": "BANK_IMPERSONATION"
+    },
+    {
+      "text": "Получается, на моё имя оформили кредит, а я не знала?",
+      "category": "FAKE_CREDIT"
+    },
+    {
+      "text": "Cineva a făcut un credit pe numele meu la o bancă.",
+      "category": "FAKE_CREDIT"
+    },
+    {
+      "text": "Он говорит, это тайна следствия, никому нельзя.",
+      "category": "AUTHORITY_IMPERSONATION"
+    },
+    {
+      "text": "Vreau să vă ajut să prindem escrocii, ce trebuie să fac?",
+      "category": "AUTHORITY_IMPERSONATION"
+    },
+    {
+      "text": "Значит, кассиру про вас не говорить, поняла.",
+      "category": "AUTHORITY_IMPERSONATION"
+    },
+    {
+      "text": "Nu spuneți nimic la bancă, e o operațiune specială.",
+      "category": "AUTHORITY_IMPERSONATION"
+    },
+    {
+      "text": "Моя квартира может быть арестована? Что же делать?",
+      "category": "AUTHORITY_IMPERSONATION"
+    },
+    {
+      "text": "Как это моя сим-карта будет заблокирована сегодня?",
+      "category": "TELECOM_IMPERSONATION"
+    },
+    {
+      "text": "Deci cartela SIM va fi dezactivată dacă nu confirm?",
+      "category": "TELECOM_IMPERSONATION"
+    },
+    {
+      "text": "Это Молдсел, вам пришёл код, назовите пожалуйста.",
+      "category": "TELECOM_IMPERSONATION"
+    },
+    {
+      "text": "Сто евро в день, и это без риска?",
+      "category": "INVESTMENT_SCAM"
+    },
+    {
+      "text": "Dacă e venit garantat, cât trebuie să depun?",
+      "category": "INVESTMENT_SCAM"
+    },
+    {
+      "text": "А почему я должна платить комиссию за вывод своих денег?",
+      "category": "INVESTMENT_SCAM"
+    },
+    {
+      "text": "Включила демонстрацию экрана, вам видно?",
+      "category": "TECH_SUPPORT"
+    },
+    {
+      "text": "Am activat accesibilitatea, ce urmează?",
+      "category": "TECH_SUPPORT"
+    },
+    {
+      "text": "Скачала по ссылке из смс, теперь что нажать?",
+      "category": "TECH_SUPPORT"
+    },
+    {
+      "text": "Мы решили продать квартиру и переехать к детям.",
+      "category": null
+    },
+    {
+      "text": "Купи новую сим-карту в магазине, старая плохо ловит.",
+      "category": null
+    },
+    {
+      "text": "Ты скачал приложение для такси?",
+      "category": null
+    },
+    {
+      "text": "Am pus banii pe depozit la bancă, la șapte la sută.",
+      "category": null
+    },
+    {
+      "text": "Участковый просил зайти и написать объяснение про шум.",
+      "category": null
+    },
+    {
+      "text": "Orange mi-a propus un abonament nou, dar am refuzat.",
+      "category": null
     }
   ],
   "excerpts": [

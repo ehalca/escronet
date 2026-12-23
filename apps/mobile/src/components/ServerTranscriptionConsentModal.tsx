@@ -8,6 +8,7 @@ import {
   Text,
   TouchableOpacity,
   View,
+  useWindowDimensions,
 } from "react-native";
 import { useTranslation } from "react-i18next";
 import { useUpdateServerTranscription } from "../services/serverTranscriptionService";
@@ -27,6 +28,9 @@ type Props = {
  */
 export function ServerTranscriptionConsentModal({ visible, requiredConsentVersion, onClose }: Props): React.JSX.Element {
   const { t, i18n } = useTranslation();
+  // A percentage maxHeight is not applied inside an Android Modal, so the card ran off
+  // the screen and could not scroll. Use pixels from the window size instead.
+  const { height } = useWindowDimensions();
   const update = useUpdateServerTranscription();
 
   const handleAgree = () => {
@@ -52,8 +56,8 @@ export function ServerTranscriptionConsentModal({ visible, requiredConsentVersio
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={handleCancel}>
       <View style={styles.overlay}>
-        <View style={styles.card}>
-          <ScrollView contentContainerStyle={styles.content}>
+        <View style={[styles.card, { maxHeight: height * 0.85 }]}>
+          <ScrollView style={styles.scroll} contentContainerStyle={styles.content}>
             <Text style={styles.title}>{t("serverTranscription.consentTitle")}</Text>
             <Text style={styles.body}>{t("serverTranscription.consentIntro")}</Text>
             {facts.map((fact) => (
@@ -108,11 +112,12 @@ const styles = StyleSheet.create({
     borderRadius: 20,
     padding: 24,
     width: "100%",
-    maxHeight: "90%",
     gap: 16,
     borderWidth: 1,
     borderColor: "#1E3A5F",
   },
+  // flexShrink lets the list shrink inside the card's maxHeight; without it the text is clipped instead of scrolling.
+  scroll: { flexGrow: 0, flexShrink: 1 },
   content: { gap: 12 },
   title: { color: "#FFFFFF", fontSize: 20, fontWeight: "700", textAlign: "center" },
   body: { color: "#CFD8DC", fontSize: 14, lineHeight: 21 },

@@ -10,6 +10,9 @@ baseline.py      regex + laya zero-shot on the hand-written set (what runs today
 compare.py       regex vs laya vs a fine-tuned model: hand-written, validation chunks and calls, misses
 eval.py          laya zero-shot on the hand-written set (older baseline)
 cases.json       hand-written transcripts: the test set, never trained on
+cases-heldout.json  second hand-written set, written before the v2 scripts
+cases-live.json  Whisper transcripts of real test calls on a phone (user side only), never trained on
+live-scripts/    scripts to read aloud in real test calls (ru.md)
 ```
 
 ## Setup
@@ -62,7 +65,7 @@ python train.py --data data/dataset.jsonl --out models/scam-mmbert
 ```
 
 - **Model:** fine-tunes `jhu-clsp/mmBERT-base`, the encoder laya-multilingual is built on. It has one 5-class head (`none`, `sms_code`, `card_or_password`, `money_transfer`, `remote_access`). The scam score is `1 - p(none)`.
-- **Labels (`--label`):** `flag` (default) marks a chunk as scam only when it overlaps a red-flag turn. `pretext` also marks every earlier chunk of a scam call, so the scammer's opening (bank security, accident, prize) counts as scam. `pretext` caught far more hand-written scams in testing, and needs ordinary calls that open the same way (`scripts/v3-none-*.jsonl`) to keep false alarms down.
+- **Labels (`--label`):** `flag` (default) marks a chunk as scam only when it overlaps a red-flag turn. `pretext` also marks every earlier chunk of a scam call, so the scammer's opening (bank security, accident, prize) counts as scam. `pretext` caught far more hand-written scams in testing, and needs ordinary calls that open the same way (`scripts/v3-none-*.jsonl`) to keep false alarms down. `heard` is `pretext` only where the caller is in the audio (`leak`/`speaker`); `handset` chunks keep `flag`. It was meant to stop short user replies in scam calls being labelled scam, but cost too much recall (v5, below).
 - **Held-out test:** `cases-heldout.json` is a second hand-written set, scored separately by `compare.py`.
 - **Validation:** the split is by script, so a call never has chunks in both train and validation.
 - **Hand-written test:** after training, the best model is scored on `cases.json` plus the regex fixtures. This is the number to trust, because synthetic validation flatters a model trained on the same generator.
@@ -75,7 +78,7 @@ Then compare against what runs today:
 python compare.py --model models/scam-mmbert --data data/dataset.jsonl
 ```
 
-It re-makes train.py's validation split (same `--val-frac` and `--seed`) and also scores per call: a call counts as flagged when any of its chunks is.
+It re-makes train.py's validation split (same `--val-frac` and `--seed`) and also scores per call: a call counts as flagged when any of its chunks is. It also scores `cases-live.json` chunk by chunk at 0.95 and marks each `ok` / `WRONG`.
 
 ## 4. Compare in shadow mode
 
@@ -87,6 +90,41 @@ CLASSIFIER_MODEL=/models/scam-mmbert     # a mounted directory
 ```
 
 Baseline for comparison: `python eval.py cases.json ../../packages/shared/src/analyzer/scam-patterns.fixtures.json multi` (laya zero-shot).
+
+## Model history and status (2026-12-23)
+
+Scores at the 0.95 threshold. "Live" is `cases-live.json` (18 real chunks, 4 scam). The validation split changes when data is added, so compare validation rows only within one run.
+
+| Model | Data / labels | Hand-written (30 scam / 13 ord.) | Held-out (16 / 8) | Live (4 / 14) | Notes |
+|---|---|---|---|---|---|
+| v2, v3 | v2: + 88 scripts, `flag`. v3: same data, `pretext` | at 0.9: v2 20/30; v3 27/30, 1 false | at 0.9: v2 7/16; v3 12/16, 2 false | — | `flag` left the scammer's pretext in `none` chunks; `pretext` fixed that |
+| **v4** (in the worker) | + 40 hard negatives (`v3-none-*`), `pretext` | **25/30**, 0 false | **12/16**, 0 false | 2/4, 4 false | False alarms on short user replies; with the two-chunk rule it behaved well in real calls |
+| v5 | + 37 family calls (`v5-none-*`), `heard` | 18/30, 0 false | 7/16, 1 false | 1/4, **0 false** | No false alarms, but recall fell; the SMS-warning line dropped to 0.84. Not used. The mean of v4 and v5 was no better |
+| v6 | + 32 victim-side scam calls (`v6-scam-*`), `pretext` | not trained yet | | | Victim's own lines carry the red flags (reads the code, «на карточке есть», installs RustDesk/AnyDesk, dictates the card) |
+
+**Finishing v6** (data rendered into `data/ds-v6-scam-{ru,ro}.jsonl`; if missing, re-run synthesize as below):
+
+```bash
+HF_HOME=$PWD/data/hf .venv/Scripts/python synthesize.py --scripts scripts/v6-scam-ru.jsonl --out data/ds-v6-scam-ru.jsonl --variants 3 --seed 61 --device cpu
+HF_HOME=$PWD/data/hf .venv/Scripts/python synthesize.py --scripts scripts/v6-scam-ro.jsonl --out data/ds-v6-scam-ro.jsonl --variants 3 --seed 62 --device cpu
+HF_HOME=$PWD/data/hf .venv/Scripts/python train.py --data data/ds-*.jsonl --out data/models/scam-mmbert-v6 --label pretext --epochs 4
+HF_HOME=$PWD/data/hf .venv/Scripts/python compare.py --model data/models/scam-mmbert-v6 --data data/ds-*.jsonl --label pretext --no-laya
+```
+
+Training takes ~45 min on the 32-core CPU with ~3,000 chunks. Switch the worker only if v6 keeps v4's recall on the hand-written and held-out sets and catches the live `money_transfer` chunks: `CLASSIFIER_MODEL=.../scam-mmbert-v6`, restart the worker.
+
+**v7 scripts (written, not rendered yet):** `v7-scam-{ru,ro}` (28 calls) and `v7-none-{ru,ro}` (11) fill the gaps found against the Moldovan scam list (police/SIS/BNM, telecom, investment, remote access via accessibility and screen sharing). The scam calls cover:
+
+- telecom: Moldcell/Orange/Moldtelecom contract updates, eSIM transfers, an app from a link;
+- police, SIS and BNM: a counter-loan, selling the apartment, cash for a courier, "don't tell the teller";
+- investment: gas at "100 € a day", crypto withdrawal tax, a Telegram trading bot;
+- screen sharing while opening the bank app, turning off Play Protect, an MPass code, a fake lawyer for a "detained" son.
+
+The `none` calls are their hard negatives: a real operator offer, a real bank reminder, a grandson installing Viber, a family selling an apartment, a district officer, a friend retelling a scam. Render them like v6, with seeds 71–74 and `--variants 3`, then train v7 on all data.
+
+**What the real calls showed** (details in [docs/server-transcription.md](../../docs/server-transcription.md#scam-classifier-shadow-mode)): the phone records only its holder, so every chunk is one short user line; train and judge on that. Add new real chunks to `cases-live.json` (`expect` is a category only when the words themselves are a red flag), never to training data. Live-script lines must not be copied into training scripts: check overlap before rendering.
+
+**Environment:** the venv is `.venv` here (Python 3.12, `requirements.txt`); models and the Hugging Face cache live under `data/` (`HF_HOME=data/hf`), all git-ignored.
 
 ## Limits
 

@@ -23,6 +23,8 @@ from baseline import laya_scores, regex_verdicts
 from common import LABELS, MIN_WORDS, handwritten_test_set, heldout_test_set, read_jsonl, relabel, utf8_stdout
 from train import THRESHOLDS, binary_report, predict, split_by_script
 
+LIVE = Path(__file__).parent / "cases-live.json"
+
 
 def line(name: str, scores: np.ndarray, gold: list[bool], thresholds=THRESHOLDS) -> None:
     rep = binary_report(scores, gold)
@@ -47,7 +49,7 @@ def main() -> None:
     ap.add_argument("--data", type=Path, nargs="*", default=[])
     ap.add_argument("--val-frac", type=float, default=0.1)
     ap.add_argument("--seed", type=int, default=13)
-    ap.add_argument("--label", choices=("flag", "pretext"), default="flag", help="chunk labels for validation, as in train.py")
+    ap.add_argument("--label", choices=("flag", "pretext", "heard"), default="flag", help="chunk labels for validation, as in train.py")
     ap.add_argument("--no-laya", action="store_true")
     ap.add_argument("--miss-threshold", type=float, default=0.9)
     args = ap.parse_args()
@@ -93,6 +95,15 @@ def main() -> None:
         print(f"  ordinary texts scored ≥0.5: {len(fa)}")
         for i in fa:
             print(f"  - [{hw[i]['lang']}] {mine[i]:.2f}: {hw[i]['text']}")
+
+    # Real test calls (cases-live.json): user side only, short chunks
+    live = json.loads(LIVE.read_text(encoding="utf-8"))["cases"]
+    lprobs = ours([c["text"] for c in live])
+    print(f"\nlive calls (cases-live.json): {len(live)} chunks, {sum(c['expect'] != 'none' for c in live)} scam")
+    for c, p in zip(live, lprobs):
+        score, cat = 1 - p[0], LABELS[int(np.argmax(p[1:])) + 1]
+        wrong = (score >= 0.95) != (c["expect"] != "none")
+        print(f"  {'WRONG' if wrong else 'ok   '} {score:.2f} {cat:<16} expect {c['expect']:<10} {c['text']}")
 
     # Validation split
     if args.data:

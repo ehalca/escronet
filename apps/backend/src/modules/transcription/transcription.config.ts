@@ -26,6 +26,18 @@ export class TranscriptionConfig {
    * in the comparison with the regex. Recorded only, never alerts.
    */
   readonly classifierShadowThreshold: number;
+  /**
+   * LOCAL TESTING ONLY. Keeps each chunk's transcript in transcription_jobs instead of
+   * clearing it once analysed, so test calls can be read back. Ignored in production.
+   */
+  readonly debugKeepTranscripts: boolean;
+  /**
+   * LOCAL TESTING ONLY. Lets a classifier score at or above classifierShadowThreshold
+   * escalate the call like a regex match (alert, guardian push). Ignored in production.
+   */
+  readonly debugClassifierAlerts: boolean;
+  /** With debugClassifierAlerts: how many chunks of a call must score over the threshold. */
+  readonly debugClassifierAlertChunks: number;
 
   constructor(config: ConfigService) {
     const num = (key: string, fallback: number) => Number(config.get<string>(key, String(fallback)));
@@ -40,7 +52,21 @@ export class TranscriptionConfig {
     this.retentionMs = num("TRANSCRIBE_RETENTION_HOURS", 24) * 3_600_000;
     this.maxAttempts = num("TRANSCRIBE_MAX_ATTEMPTS", 2); // must match the worker's JOB_MAX_ATTEMPTS
     this.classifierShadowThreshold = num("CLASSIFIER_SHADOW_THRESHOLD", 0.95);
-    new Logger("TranscriptionConfig").log(
+    const logger = new Logger("TranscriptionConfig");
+    const production = process.env.NODE_ENV === "production";
+    const debugFlag = (key: string): boolean => {
+      if (config.get<string>(key, "false") !== "true") return false;
+      if (production) {
+        logger.error(`${key}=true is ignored in production`);
+        return false;
+      }
+      logger.warn(`${key}=true — local testing only`);
+      return true;
+    };
+    this.debugKeepTranscripts = debugFlag("TRANSCRIBE_DEBUG_KEEP_TRANSCRIPTS");
+    this.debugClassifierAlerts = debugFlag("CLASSIFIER_DEBUG_ALERTS");
+    this.debugClassifierAlertChunks = Math.max(1, num("CLASSIFIER_DEBUG_ALERT_CHUNKS", 2));
+    logger.log(
       `server transcription ${this.enabled ? "ENABLED" : "disabled"} (consent v${this.consentVersion}, max queue ${this.maxQueue})`,
     );
   }

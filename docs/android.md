@@ -72,10 +72,14 @@ A deterministic keyword matcher, not an ML classifier. Each category has one or 
 | --- | --- |
 | `SMS_CODE_REQUEST` | "OTP", "verification code", "give me the code", "codul de verificare", "скажите код" |
 | `CREDENTIAL_REQUEST` | "password", "PIN", "parola", "пароль" |
-| `BANK_IMPERSONATION` | "card number", "CVV", "IBAN", "send the money", "номер карты" |
-| `TECH_SUPPORT` | "remote access", "AnyDesk", "TeamViewer", "удаленный доступ" |
+| `BANK_IMPERSONATION` | "card number", "CVV", "IBAN", "send the money", "номер карты", "безопасный счёт", "cont sigur", "передам курьеру" |
+| `TECH_SUPPORT` | "remote access", "AnyDesk", "TeamViewer", "удаленный доступ", "демонстрация экрана", "специальные возможности", "по ссылке из смс" |
 | `FAKE_TICKET` | "you've won", "claim your prize", "câștigat premiu" |
 | `FAKE_DELIVERY` | "confirm your address", "taxă vamală", "таможенный сбор" |
+| `FAKE_CREDIT` | "кредит на ваше имя", "встречный кредит", "credit pe numele meu" |
+| `AUTHORITY_IMPERSONATION` | "тайна следствия", "поймать мошенников", "квартира арестована", "secretul anchetei" |
+| `TELECOM_IMPERSONATION` | "сим-карта будет заблокирована", "переход на eSIM", "cartela SIM dezactivată" |
+| `INVESTMENT_SCAM` | "гарантированный доход", "сто евро в день", "комиссия за вывод", "venit garantat" |
 
 Detection is deliberately broad: a single match flags the call. False positives are tolerated because the result is an alert, not a block.
 
@@ -99,6 +103,8 @@ Detection is deliberately broad: a single match flags the call. False positives 
 | `source` | `"device"` or `"server"` |
 
 **Local warning.** On the first match the service also shows the red overlay banner «Обнаружен мошеннический звонок» / "Scam call detected" over the call screen (the same `SYSTEM_ALERT_WINDOW` card as the OTP warning, via `showWarningOverlay()`; it stays until the call ends). It also posts a high-priority notification (`SCAM_NOTIF_ID`). If the match is only transcribed after hang-up, only the notification is posted.
+
+**Locked phone.** Android never draws overlay windows above the lock screen, and a call answered from the lock screen keeps the phone locked for the whole call (seen on a Redmi Note 5: no banner). So when the keyguard is locked, `showWarningOverlay()` starts `ScamWarningActivity` instead: the same red card with an "OK, I understand" button, allowed above the lock screen (`showWhenLocked`, `turnScreenOn`), without unlocking. The service may start it from the background because the app holds `SYSTEM_ALERT_WINDOW`; as a fallback, the scam notification carries it as a full-screen intent (`USE_FULL_SCREEN_INTENT`) while the call lasts. The notification is `VISIBILITY_PUBLIC`, so its text is readable on the lock screen. `hideOtpOverlay()` closes the activity when the call ends.
 
 **Late results.** On slow CPUs, transcription can lag behind the call by minutes. Each queued chunk therefore carries its own `CallContext` (callerHash plus callStartedAt), captured when it is queued. The `risk_escalated` payload for a late match identifies the call the chunk was recorded in. JS (`callEventService.ts`) handles it as follows:
 - It sends `updateRisk` to the ended call's alert, matched on `callStartedAt`.
@@ -125,6 +131,7 @@ JS (`callEventService.ts`) forwards `riskLevel`, `category`, `score` and `transc
 | `FOREGROUND_SERVICE_MICROPHONE` | Required on Android 14+ for an FGS that records |
 | `RECEIVE_BOOT_COMPLETED` | Restart after reboot |
 | `RECEIVE_SMS` (runtime), `SYSTEM_ALERT_WINDOW` | OTP monitor and overlay, see [sms-otp-banner.md](sms-otp-banner.md) |
+| `USE_FULL_SCREEN_INTENT` | Scam warning above the lock screen (`ScamWarningActivity`). Granted at install up to Android 13; on Android 14+ Google Play limits it to calling and alarm apps, and the direct start via `SYSTEM_ALERT_WINDOW` still works |
 
 The manifest declares `foregroundServiceType="microphone|specialUse"`, but the service starts with **`specialUse` only** in `onCreate()`. `startRecording()` calls `startForeground` again with `SPECIAL_USE | MICROPHONE` just before opening `AudioRecord`. Starting with the microphone type before `RECORD_AUDIO` is granted throws a `SecurityException` on Android 14+.
 

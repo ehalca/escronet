@@ -18,4 +18,5 @@
     <string name="notification_otp_body">Вы получили одноразовый код во время звонка с неизвестным номером. НЕ сообщайте его.</string>
     <string name="scam_detected_title">ОБНАРУЖЕН МОШЕННИЧЕСКИЙ ЗВОНОК</string>
     <string name="scam_detected_body">Собеседник просит код, пароль или данные карты. НЕ сообщайте ничего. Положите трубку.</string>
+    <string name="scam_warning_dismiss">Понятно</string>
 </resources>

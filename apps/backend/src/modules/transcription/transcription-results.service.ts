@@ -19,6 +19,14 @@ const CHANNEL = "transcription_done";
 const SWEEP_MS = 5_000;
 const MAX_RECONNECT_MS = 30_000;
 
+/** Classifier labels as alert categories, in the regex's naming (CLASSIFIER_DEBUG_ALERTS). */
+const CLASSIFIER_CATEGORY: Record<string, string> = {
+  sms_code: "SMS_CODE_REQUEST",
+  card_or_password: "CREDENTIAL_REQUEST",
+  money_transfer: "MONEY_TRANSFER",
+  remote_access: "TECH_SUPPORT",
+};
+
 /**
  * Turns finished transcripts into risk escalations.
  *
@@ -158,11 +166,11 @@ export class TranscriptionResultsService
            FOR UPDATE SKIP LOCKED
          )
          UPDATE transcription_jobs t
-         SET status = 'done', transcript = NULL, updated_at = now()
+         SET status = 'done', transcript = CASE WHEN $2 THEN t.transcript END, updated_at = now()
          FROM j WHERE t.id = j.id
          RETURNING j.session_id, j.chunk_index, j.transcript,
                    j.classifier_score, j.classifier_category, j.classifier_model`,
-        [jobId],
+        [jobId, this.cfg.debugKeepTranscripts],
       );
       const job = rows[0];
       if (!job) return; // already handled (notification + sweep, or another instance)
@@ -177,16 +185,44 @@ export class TranscriptionResultsService
           (result.isScam ? ` category=${result.category}` : "") +
           this.describeShadow(job.classifier_score, job.classifier_category, result.isScam),
       );
-      if (!result.isScam) return;
+      if (result.isScam) {
+        await this.escalate(job.session_id, job.chunk_index, {
+          category: result.category,
+          score: result.score,
+          snippet: result.excerpt,
+        });
+        return;
+      }
 
-      await this.escalate(job.session_id, job.chunk_index, {
-        category: result.category,
-        score: result.score,
-        snippet: result.excerpt,
-      });
+      // Local testing only (CLASSIFIER_DEBUG_ALERTS): a confident classifier escalates too,
+      // once enough chunks of the call agree. One confident chunk is often a short reply
+      // with no red flag in it ("Bring the kids too." scored 0.985 in a family call).
+      if (
+        this.cfg.debugClassifierAlerts &&
+        job.classifier_score != null &&
+        job.classifier_score >= this.cfg.classifierShadowThreshold &&
+        (await this.classifierHits(job.session_id)) >= this.cfg.debugClassifierAlertChunks
+      ) {
+        await this.escalate(job.session_id, job.chunk_index, {
+          category: CLASSIFIER_CATEGORY[job.classifier_category ?? ""] ?? "CLASSIFIER",
+          score: job.classifier_score,
+          // No matched phrase to quote: the start of the chunk, digits hidden like the regex excerpt.
+          snippet: text.slice(0, 120).replace(/\d/g, "•"),
+        });
+      }
     } catch (err) {
       this.logger.error(`[processJob] job=${jobId} failed: ${String(err)}`);
     }
+  }
+
+  /** Chunks of the session the classifier scored at or above the threshold, this one included. */
+  private async classifierHits(sessionId: string): Promise<number> {
+    const rows: Array<{ n: number }> = await this.db.query(
+      `SELECT count(*)::int AS n FROM transcription_jobs
+       WHERE session_id = $1 AND classifier_score >= $2`,
+      [sessionId, this.cfg.classifierShadowThreshold],
+    );
+    return rows[0]?.n ?? 0;
   }
 
   /** Log suffix for the shadow classifier's verdict (score and category only, never text). */
