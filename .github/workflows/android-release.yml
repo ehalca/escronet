@@ -128,7 +128,10 @@ jobs:
       - name: Build release AAB
         if: steps.gate.outputs.yes == 'true'
         working-directory: apps/mobile/android
-        run: ./gradlew bundleRelease --no-daemon
+        # gradle.properties pins org.gradle.java.home to a local Windows JDK.
+        run: |
+          sed -i '/^org.gradle.java.home/d' gradle.properties
+          ./gradlew bundleRelease --no-daemon
         env:
           GRADLE_OPTS: "-Xmx4g -XX:MaxMetaspaceSize=512m"
           # pnpm symlinks cause react-native/cli.js to resolve from the virtual store

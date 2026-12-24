@@ -145,7 +145,10 @@ jobs:
           JSON
       - name: compileDebugKotlin
         working-directory: apps/mobile/android
-        run: ./gradlew app:compileDebugKotlin --no-daemon
+        # gradle.properties pins org.gradle.java.home to a local Windows JDK.
+        run: |
+          sed -i '/^org.gradle.java.home/d' gradle.properties
+          ./gradlew app:compileDebugKotlin --no-daemon
         env:
           GRADLE_OPTS: "-Xmx4g -XX:MaxMetaspaceSize=512m"
           NODE_PATH: ${{ github.workspace }}/apps/mobile/node_modules:${{ github.workspace }}/node_modules
