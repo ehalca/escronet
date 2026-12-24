@@ -27,9 +27,9 @@ spawn(`${ANDROID_HOME}\\emulator\\emulator.exe`, ["-avd", "Pixel_7_API_35", "-gp
   stdio: "ignore",
 }).unref();
 
-// Build and install the APK (no Metro)
+// Build and install the APK (no Metro), native code only for the connected device ABI
 console.log("Building and installing APK...");
-const install = spawnSync("npx", ["react-native", "run-android", "--no-packager"], {
+const install = spawnSync("npx", ["react-native", "run-android", "--no-packager", "--active-arch-only"], {
   env,
   stdio: "inherit",
   shell: true,
