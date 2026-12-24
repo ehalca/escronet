@@ -91,12 +91,18 @@ services:
       - ./nginx/conf.d:/etc/nginx/conf.d:ro
       - ./certbot/www:/var/www/certbot:ro
       - ./certbot/conf:/etc/letsencrypt:ro
+    # Reload every 6 h so a certificate renewed by the certbot service is picked up.
+    command: /bin/sh -c 'while :; do sleep 6h & wait $${!}; nginx -s reload; done & exec nginx -g "daemon off;"'
     depends_on:
       - backend
       - frontend
 
+  # Renews the Let's Encrypt certificate (checked every 12 h, renewed 30 days
+  # before expiry). Without a restart policy it stayed down after it was stopped
+  # in Aug 2026, and the certificate expired on 2026-09-14.
   certbot:
     image: certbot/certbot
+    restart: unless-stopped
     volumes:
       - ./certbot/www:/var/www/certbot
       - ./certbot/conf:/etc/letsencrypt
