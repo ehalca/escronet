@@ -1,6 +1,6 @@
 # CI/CD, versioning and breaking changes
 
-> **Status: agreed design, being implemented.** Step 1 of section 8 (`ci.yml`) is done; the rest is not built yet. The workflows that run today are listed under [Current state](#current-state).
+> **Status: agreed design, being implemented.** Step 1 of section 8 (`ci.yml`) is done, and the server side of step 2; the rest is not built yet. The workflows that run today are listed under [Current state](#current-state).
 
 ## Goals and constraints
 
@@ -170,7 +170,7 @@ Required secrets:
 ## 8. Implementation order
 
 1. ~~`ci.yml` with required checks, the frontend ESLint fix, and PR title lint.~~ Done, see [ci.yml today](#ciyml-today).
-2. Server: fixed image tags, explicit migration step, blue/green deploy with backup and rollback, then remove Watchtower.
+2. Server: fixed image tags, explicit migration step, blue/green deploy with backup and rollback, then remove Watchtower. **Server side done 2026-12-24** (`deploy/blue-green.sh`, compose colours, Watchtower removed; see [deployment.md](deployment.md#subsequent-deploys-bluegreen)). [server.yml](../.github/workflows/server.yml) builds the `sha-` tags and runs the script after CI passes on `main`. Not built yet: the guardian-alert round trip in the smoke test (needs internal test accounts) and the nginx 5xx-rate check during the watch.
 3. Version headers, `config/version-policy.json`, `app.versionPolicy`, the 426 middleware, and the update popup and blocking screen in the app.
 4. release-please, the shared build number, the merged `ios.yml`, Android promotion and rollout.
 5. Contract diff, migration lint, the backward-compatibility suite, and `store-gate.yml`.
@@ -184,7 +184,7 @@ What runs today, and what this design replaces:
 |---|---|---|
 | [android-release.yml](../.github/workflows/android-release.yml) | Every push to `main` sends a signed AAB to the Play internal track. A source hash skips unchanged builds. | The hash only covers `.ts/.tsx/.kt/.java/.json` files, so a change to the manifest, `res/`, assets or the Gradle settings alone skips the release. `versionName` is the root `package.json` version for every build. |
 | [ios.yml](../.github/workflows/ios.yml), [testflight.yml](../.github/workflows/testflight.yml) | Both can upload to TestFlight. | Two different signing setups (match vs p12 secrets). The Xcode project is generated during CI by `ios-scaffold.sh`. The build number is `run_number`, which differs from Android's. |
-| [deploy.yml](../.github/workflows/deploy.yml) | Every push to `main` pushes `:backend`, `:frontend` and `:transcriber` images, and Watchtower deploys them within about 30 s. | No checks before deploy. The tags are mutable, so there's no rollback image. No backup is taken, and migrations run on backend start. |
+| [server.yml](../.github/workflows/server.yml) | After CI passes on `main` (or by hand): builds `backend-sha-<short>`, `frontend-…`, `transcriber-…` on the self-hosted runner, then runs `deploy/blue-green.sh`. Replaced `deploy.yml` and Watchtower on 2026-12-24. | Needs the `BACKUP_KEY` secret. A failed deploy leaves the previous colour serving; migrations stay applied. |
 | [ci.yml](../.github/workflows/ci.yml) | PR and `main` checks, described below. | No backend unit tests yet. Not yet a required check: set **CI passed** as required in the `main` branch protection. |
 
 ### ci.yml today
