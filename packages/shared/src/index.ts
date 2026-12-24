@@ -76,6 +76,11 @@ export {
   AlertStatusSchema,
   UpdateAlertStatusInputSchema,
   UpdateAlertRiskInputSchema,
+  AlertAutoArchiveSchema,
+  AlertArchiveSettingsSchema,
+  ArchiveAlertsInputSchema,
+  ArchiveAlertsResponseSchema,
+  DEFAULT_ALERT_AUTO_ARCHIVE,
 } from "./schemas/alert.schema";
 export type {
   CreateAlertInput,
@@ -88,12 +93,17 @@ export type {
   AlertStatus,
   UpdateAlertStatusInput,
   UpdateAlertRiskInput,
+  AlertAutoArchive,
+  AlertArchiveSettings,
+  ArchiveAlertsInput,
+  ArchiveAlertsResponse,
 } from "./schemas/alert.schema";
 export type {
   IAlert,
   IAlertNotification,
   ICreateAlertResponse,
   IListAlertNotificationsResponse,
+  IAlertArchiveSettings,
 } from "./interfaces/alert.interface";
 
 export { PublicStatsSchema, CallerCheckInputSchema, CallerCheckResultSchema } from "./schemas/stats.schema";

@@ -18,6 +18,9 @@ import type {
   AlertNotificationRecord,
   ListMyAlertsResponse,
   ListAlertNotificationsResponse,
+  ArchiveAlertsInput,
+  ArchiveAlertsResponse,
+  AlertArchiveSettings,
 } from "@escronet/shared";
 
 const INITIAL_RETRY_MS = 30_000;
@@ -82,6 +85,82 @@ export class AlertsService implements OnModuleDestroy {
     cutoff.setMonth(cutoff.getMonth() - ALERT_RETENTION_MONTHS);
     const { affected } = await this.alertRepo.delete({ detectedAt: LessThan(cutoff) });
     if (affected) this.logger.log(`[deleteExpiredAlerts] deleted ${affected} alert(s) detected before ${cutoff.toISOString()}`);
+  }
+
+  // ── Archive ─────────────────────────────────────────────────────────────────
+
+  /**
+   * Moves ended alerts to Archived once they are older than the owner's setting
+   * (users.alert_auto_archive): the protected user's alerts by the protected user's
+   * setting, each guardian's notifications by that guardian's. The age counts from the
+   * last restore if there was one, so a restored alert stays out for a full period.
+   */
+  @Cron(CronExpression.EVERY_HOUR)
+  async autoArchive(): Promise<void> {
+    const age = `CASE u.alert_auto_archive WHEN '1d' THEN interval '1 day' WHEN '1m' THEN interval '1 month' ELSE interval '7 days' END`;
+    const [, alerts]: [unknown, number] = await this.alertRepo.query(
+      `UPDATE alerts a SET archived_at = now()
+       FROM users u
+       WHERE a.user_id = u.id AND a.archived_at IS NULL AND a.status <> 'active'
+         AND greatest(a.detected_at, coalesce(a.unarchived_at, a.detected_at)) < now() - ${age}`,
+    );
+    const [, notifications]: [unknown, number] = await this.notificationRepo.query(
+      `UPDATE alert_notifications n SET archived_at = now()
+       FROM alerts a, users u
+       WHERE n.alert_id = a.id AND n.guardian_user_id = u.id
+         AND n.archived_at IS NULL AND a.status <> 'active'
+         AND greatest(a.detected_at, coalesce(n.unarchived_at, a.detected_at)) < now() - ${age}`,
+    );
+    if (alerts || notifications) {
+      this.logger.log(`[autoArchive] archived ${alerts} alert(s) and ${notifications} guardian notification(s)`);
+    }
+  }
+
+  /** Archives or restores the user's own alerts. An alert whose call is still going stays. */
+  async archiveMyAlerts(userId: string, input: ArchiveAlertsInput): Promise<ArchiveAlertsResponse> {
+    const [, updated]: [unknown, number] = input.archived
+      ? await this.alertRepo.query(
+          `UPDATE alerts SET archived_at = now()
+           WHERE user_id = $1 AND id = ANY($2::uuid[]) AND archived_at IS NULL AND status <> 'active'`,
+          [userId, input.ids],
+        )
+      : await this.alertRepo.query(
+          `UPDATE alerts SET archived_at = NULL, unarchived_at = now()
+           WHERE user_id = $1 AND id = ANY($2::uuid[]) AND archived_at IS NOT NULL`,
+          [userId, input.ids],
+        );
+    this.logger.log(`[archiveMyAlerts] user=${userId} archived=${input.archived} updated=${updated}/${input.ids.length}`);
+    return { updated };
+  }
+
+  /** Archives or restores the guardian's notifications. One whose call is still going stays. */
+  async archiveNotifications(guardianUserId: string, input: ArchiveAlertsInput): Promise<ArchiveAlertsResponse> {
+    const [, updated]: [unknown, number] = input.archived
+      ? await this.notificationRepo.query(
+          `UPDATE alert_notifications n SET archived_at = now()
+           FROM alerts a
+           WHERE n.alert_id = a.id AND n.guardian_user_id = $1 AND n.id = ANY($2::uuid[])
+             AND n.archived_at IS NULL AND a.status <> 'active'`,
+          [guardianUserId, input.ids],
+        )
+      : await this.notificationRepo.query(
+          `UPDATE alert_notifications SET archived_at = NULL, unarchived_at = now()
+           WHERE guardian_user_id = $1 AND id = ANY($2::uuid[]) AND archived_at IS NOT NULL`,
+          [guardianUserId, input.ids],
+        );
+    this.logger.log(`[archiveNotifications] guardian=${guardianUserId} archived=${input.archived} updated=${updated}/${input.ids.length}`);
+    return { updated };
+  }
+
+  async getArchiveSettings(userId: string): Promise<AlertArchiveSettings> {
+    const user = await this.userRepo.findOne({ where: { id: userId }, select: ["id", "alertAutoArchive"] });
+    if (!user) throw new NotFoundException("User not found");
+    return { autoArchiveAfter: user.alertAutoArchive };
+  }
+
+  async updateArchiveSettings(userId: string, input: AlertArchiveSettings): Promise<AlertArchiveSettings> {
+    await this.userRepo.update({ id: userId }, { alertAutoArchive: input.autoArchiveAfter });
+    return { autoArchiveAfter: input.autoArchiveAfter };
   }
 
   async createAlert(userId: string, input: CreateAlertInput): Promise<CreateAlertResponse> {
@@ -452,6 +531,7 @@ export class AlertsService implements OnModuleDestroy {
           deliveredAt: n.deliveredAt?.toISOString() ?? null,
           seen: n.seen,
           seenAt: n.seenAt?.toISOString() ?? null,
+          archivedAt: n.archivedAt?.toISOString() ?? null,
           createdAt: n.createdAt.toISOString(),
           updatedAt: n.updatedAt.toISOString(),
           alert: {
@@ -503,6 +583,7 @@ export class AlertsService implements OnModuleDestroy {
       updatedAt: a.updatedAt.toISOString(),
       status: (a.status ?? "active") as "active" | "hung",
       hungAt: a.hungAt?.toISOString() ?? null,
+      archivedAt: a.archivedAt?.toISOString() ?? null,
       myReport: null,
     };
   }

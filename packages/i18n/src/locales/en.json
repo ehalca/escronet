@@ -34,7 +34,26 @@
     "riskHigh": "High Risk",
     "riskHighest": "Critical",
     "category": "Category",
-    "callerLabel": "Caller"
+    "callerLabel": "Caller",
+    "live": "● LIVE",
+    "loadFailed": "⚠ Failed to load — tap to retry",
+    "justNow": "just now",
+    "minutesAgo": "{{n}}m ago",
+    "hoursAgo": "{{n}}h ago",
+    "daysAgo": "{{n}}d ago",
+    "alertCount_one": "{{count}} alert",
+    "alertCount_other": "{{count}} alerts",
+    "archived": "Archived",
+    "allArchived": "All alerts are archived",
+    "archiveHint": "Swipe left to archive · long-press to select several",
+    "swipeArchive": "Archive",
+    "swipeRestore": "Restore",
+    "selectedCount": "Selected: {{n}}",
+    "selectAll": "Select all",
+    "cancel": "Cancel",
+    "archiveAction": "Archive",
+    "restoreAction": "Restore",
+    "archiveError": "Could not update the alerts. Try again."
   },
   "report": {
     "title": "Report this call",
@@ -58,7 +77,14 @@
     "sectionAccount": "Account",
     "guardianSetup": "Guardian Setup",
     "guardianSetupSubtitle": "Nominate a trusted contact to receive alerts",
-    "deviceId": "Device ID"
+    "deviceId": "Device ID",
+    "sectionAlerts": "Alerts",
+    "autoArchiveLabel": "Auto-archive alerts",
+    "autoArchiveSublabel": "Ended alerts move to Archived after this time",
+    "autoArchive_1d": "1 day",
+    "autoArchive_1w": "1 week",
+    "autoArchive_1m": "1 month",
+    "autoArchiveError": "Could not save. Try again."
   },
   "serverTranscription": {
     "settingLabel": "Cloud transcription",

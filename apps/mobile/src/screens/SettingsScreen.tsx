@@ -5,10 +5,15 @@ import {
   TouchableOpacity,
   StyleSheet,
   SafeAreaView,
+  ScrollView,
   StatusBar,
   Switch,
 } from "react-native";
 import { useTranslation } from "react-i18next";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { DEFAULT_ALERT_AUTO_ARCHIVE } from "@escronet/shared";
+import type { AlertAutoArchive } from "@escronet/shared";
+import { api } from "../api/api";
 import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import type { SettingsStackParamList } from "../navigation/types";
 import { getUserId } from "../storage/authStore";
@@ -38,7 +43,7 @@ export function SettingsScreen({ navigation }: Props): React.JSX.Element {
   return (
     <SafeAreaView style={styles.safe}>
       <StatusBar barStyle="light-content" backgroundColor="#0D1B2A" />
-      <View style={styles.container}>
+      <ScrollView contentContainerStyle={styles.container}>
         <Section title={t("settings.sectionProtection")}>
           <SettingsRow
             label={t("settings.guardianSetup")}
@@ -50,11 +55,69 @@ export function SettingsScreen({ navigation }: Props): React.JSX.Element {
           <ServerTranscriptionRow />
         </Section>
 
+        <Section title={t("settings.sectionAlerts")}>
+          <AutoArchiveRow />
+        </Section>
+
         <Section title={t("settings.sectionAccount")}>
           <SettingsRow label={t("settings.deviceId")} sublabel={userId ?? "—"} />
         </Section>
-      </View>
+      </ScrollView>
     </SafeAreaView>
+  );
+}
+
+const AUTO_ARCHIVE_OPTIONS: AlertAutoArchive[] = ["1d", "1w", "1m"];
+
+/** After how long ended alerts move to Archived (docs/alerts.md → Archive). */
+function AutoArchiveRow(): React.JSX.Element {
+  const { t } = useTranslation();
+  const queryClient = useQueryClient();
+  const settings = useQuery({
+    queryKey: ["alertArchiveSettings"],
+    queryFn: () => api.alerts.getArchiveSettings(),
+  });
+  const update = useMutation({
+    mutationFn: (autoArchiveAfter: AlertAutoArchive) => api.alerts.updateArchiveSettings({ autoArchiveAfter }),
+    onSuccess: (data) => queryClient.setQueryData(["alertArchiveSettings"], data),
+  });
+
+  const current = update.isPending
+    ? update.variables
+    : (settings.data?.autoArchiveAfter ?? DEFAULT_ALERT_AUTO_ARCHIVE);
+
+  return (
+    <View style={styles.row}>
+      <View style={styles.rowText}>
+        <Text style={styles.rowLabel}>{t("settings.autoArchiveLabel")}</Text>
+        <Text style={styles.rowSublabel} numberOfLines={2}>
+          {update.isError ? t("settings.autoArchiveError") : t("settings.autoArchiveSublabel")}
+        </Text>
+        <View style={styles.segment}>
+          {AUTO_ARCHIVE_OPTIONS.map((option) => {
+            const selected = option === current;
+            return (
+              <TouchableOpacity
+                key={option}
+                style={[styles.segmentItem, selected && styles.segmentItemOn]}
+                onPress={() => {
+                  if (!selected && !update.isPending) {
+                    update.reset();
+                    update.mutate(option);
+                  }
+                }}
+                disabled={settings.isLoading}
+                activeOpacity={0.7}
+              >
+                <Text style={[styles.segmentText, selected && styles.segmentTextOn]}>
+                  {t(`settings.autoArchive_${option}`)}
+                </Text>
+              </TouchableOpacity>
+            );
+          })}
+        </View>
+      </View>
+    </View>
   );
 }
 
@@ -194,7 +257,7 @@ function SettingsRow({
 
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: "#0D1B2A" },
-  container: { flex: 1, padding: 24, gap: 24 },
+  container: { padding: 24, gap: 24 },
   section: { gap: 8 },
   sectionTitle: {
     color: "#607D8B",
@@ -222,4 +285,17 @@ const styles = StyleSheet.create({
   rowLabel: { color: "#FFFFFF", fontSize: 16 },
   rowSublabel: { color: "#607D8B", fontSize: 12, marginTop: 2 },
   chevron: { color: "#607D8B", fontSize: 22, marginLeft: 8 },
+  segment: { flexDirection: "row", gap: 8, marginTop: 12 },
+  segmentItem: {
+    flex: 1,
+    alignItems: "center",
+    paddingVertical: 8,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: "#1E3A5F",
+    backgroundColor: "#0D1B2A",
+  },
+  segmentItemOn: { borderColor: "#4FC3F7", backgroundColor: "#0A2035" },
+  segmentText: { color: "#78909C", fontSize: 13 },
+  segmentTextOn: { color: "#4FC3F7", fontWeight: "600" },
 });

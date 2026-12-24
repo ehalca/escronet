@@ -1,5 +1,5 @@
 import { Column, Entity, OneToMany } from "typeorm";
-import type { DeviceTier } from "@escronet/shared";
+import type { AlertAutoArchive, DeviceTier } from "@escronet/shared";
 import { GuardianRelation } from "./guardian-relation.entity";
 import { GuardianLink } from "./guardian-link.entity";
 import { Alert } from "./alert.entity";
@@ -39,6 +39,10 @@ export class User extends BaseEntity {
 
   @Column({ name: "guardian_excerpts_consent_at", type: "timestamptz", nullable: true })
   guardianExcerptsConsentAt!: Date | null;
+
+  /** Ended alerts (own and guarded) move to Archived after this age: 1d, 1w or 1m. */
+  @Column({ name: "alert_auto_archive", type: "varchar", length: 4, default: "1w" })
+  alertAutoArchive!: AlertAutoArchive;
 
   @OneToMany(() => GuardianRelation, (rel) => rel.user)
   guardians!: GuardianRelation[];

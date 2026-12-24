@@ -51,6 +51,8 @@ If `call_ended` can't reach JS (app backgrounded or killed), the alert is closed
 | `status`         | varchar(16)  | no       | `"active"` (default) or `"hung"`                          |
 | `hung_at`        | timestamptz  | yes      | Set by backend when status changes to `"hung"`             |
 | `call_session_id`| uuid         | yes      | Server transcription session of the call; unique           |
+| `archived_at`    | timestamptz  | yes      | When the protected user archived it (by hand or by the auto-archive job); null = in the open list. See [Archive](#archive) |
+| `unarchived_at`  | timestamptz  | yes      | Last restore from Archived; the auto-archive age counts from here |
 | `created_at`     | timestamptz  | no       | BaseEntity                                                  |
 | `updated_at`     | timestamptz  | no       | BaseEntity                                                  |
 
@@ -236,6 +238,22 @@ Groups (by protected user) are sorted alphabetically by label. Within each group
 
 ---
 
+## Archive
+
+Each person keeps their own view: the protected user archives their alerts (`alerts.archived_at`), and each guardian archives their copy (`alert_notifications.archived_at` / `unarchived_at`), so a guardian archiving an alert doesn't hide it from the protected user or from other guardians.
+
+**On the screen.** "My Alerts", "People I'm Guarding" and every per-person group fold away by tapping the header; the state is kept in MMKV (`storage/uiStore.ts`, id `ui`). Each of the two sections ends with an **Archived** group, folded by default; under the guardian section, archived alerts are grouped by person again.
+
+- Swipe a card left to archive it, or, in Archived, to restore it.
+- Long-press a card to start selecting, tap more cards, then use **Archive** / **Restore**, **Select all** or **Cancel** in the bar at the bottom. One selection covers one list: mine or guardian, open or archived.
+- The card moves at once (optimistic update) and comes back if the server refuses.
+- An alert whose call is still going (`status = active`) can't be archived; the server skips it too.
+- The unseen badge counts only alerts that aren't archived.
+
+**Auto-archive.** `users.alert_auto_archive` is `1d`, `1w` (default) or `1m`, and is set in Settings → Alerts. `AlertsService.autoArchive()` runs every hour and archives ended alerts older than that, for the protected user by their own setting and for each guardian by theirs. The age counts from `greatest(detected_at, unarchived_at)`, so a restored alert stays out for a full period before it goes back. Alerts are still deleted after 12 months, archived or not.
+
+---
+
 ## API reference
 
 | Method | Path | Auth | Description |
@@ -246,3 +264,7 @@ Groups (by protected user) are sorted alphabetically by label. Within each group
 | `PATCH` | `/api/v1/alerts/:id/status` | Bearer | Update alert status (`active`→`hung`); cancels retry loop |
 | `PATCH` | `/api/v1/alerts/:id/risk` | Bearer | Escalate risk level; immediate FCM + WS push to guardians |
 | `PATCH` | `/api/v1/alerts/notifications/:id/seen` | Bearer | Mark guardian notification as seen; stops retry for that notification |
+| `POST` | `/api/v1/alerts/archive` | Bearer | `{ ids, archived }`: archive or restore own alerts (up to 200); returns `{ updated }` |
+| `POST` | `/api/v1/alerts/notifications/archive` | Bearer | Same for the guardian's notifications |
+| `GET` | `/api/v1/alerts/archive-settings` | Bearer | `{ autoArchiveAfter: "1d" \| "1w" \| "1m" }` |
+| `PUT` | `/api/v1/alerts/archive-settings` | Bearer | Change the auto-archive period |

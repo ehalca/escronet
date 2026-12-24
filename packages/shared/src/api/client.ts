@@ -3,10 +3,18 @@ import {
   CreateAlertResponseSchema,
   ListMyAlertsResponseSchema,
   ListAlertNotificationsResponseSchema,
+  ArchiveAlertsResponseSchema,
+  AlertArchiveSettingsSchema,
 } from "../schemas/alert.schema";
 import { CallerCheckInputSchema, CallerCheckResultSchema, PublicStatsSchema } from "../schemas/stats.schema";
 import type { CallerCheckInput } from "../schemas/stats.schema";
-import type { CreateAlertInput, UpdateAlertStatusInput, UpdateAlertRiskInput } from "../schemas/alert.schema";
+import type {
+  CreateAlertInput,
+  UpdateAlertStatusInput,
+  UpdateAlertRiskInput,
+  ArchiveAlertsInput,
+  AlertArchiveSettings,
+} from "../schemas/alert.schema";
 import { AuthResponseSchema } from "../schemas/auth.schema";
 import type { RegisterDeviceInput } from "../schemas/auth.schema";
 import { CallerDeltaRecordSchema } from "../schemas/caller.schema";
@@ -183,6 +191,16 @@ export function createApiClient(
         call(baseUrl, "PATCH", `/alerts/${id}/status`, z.void(), t, { ...opts, body }),
       updateRisk: (id: string, body: UpdateAlertRiskInput, opts?: Pick<CallOpts, "version">) =>
         call(baseUrl, "PATCH", `/alerts/${id}/risk`, z.void(), t, { ...opts, body }),
+      /** Archive or restore own alerts (ids of alerts). */
+      archive: (body: ArchiveAlertsInput, opts?: Pick<CallOpts, "version">) =>
+        call(baseUrl, "POST", "/alerts/archive", ArchiveAlertsResponseSchema, t, { ...opts, body }),
+      /** Archive or restore guardian notifications (ids of notifications). */
+      archiveNotifications: (body: ArchiveAlertsInput, opts?: Pick<CallOpts, "version">) =>
+        call(baseUrl, "POST", "/alerts/notifications/archive", ArchiveAlertsResponseSchema, t, { ...opts, body }),
+      getArchiveSettings: (opts?: Pick<CallOpts, "version">) =>
+        call(baseUrl, "GET", "/alerts/archive-settings", AlertArchiveSettingsSchema, t, opts),
+      updateArchiveSettings: (body: AlertArchiveSettings, opts?: Pick<CallOpts, "version">) =>
+        call(baseUrl, "PUT", "/alerts/archive-settings", AlertArchiveSettingsSchema, t, { ...opts, body }),
     },
     reports: {
       create: (body: CreateReportInput, opts?: Pick<CallOpts, "version">) =>

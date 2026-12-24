@@ -44,6 +44,14 @@ export class Alert extends BaseEntity {
   @Column({ name: "hung_at", type: "timestamptz", nullable: true })
   hungAt!: Date | null;
 
+  /** The protected user moved it to Archived (by hand or by the auto-archive job). */
+  @Column({ name: "archived_at", type: "timestamptz", nullable: true })
+  archivedAt!: Date | null;
+
+  /** Last restore from Archived; the auto-archive age counts from here instead of detectedAt. */
+  @Column({ name: "unarchived_at", type: "timestamptz", nullable: true })
+  unarchivedAt!: Date | null;
+
   /** Phone-generated id of the monitored call; links server-side transcription results. */
   @Column({ name: "call_session_id", type: "uuid", nullable: true, unique: true })
   callSessionId!: string | null;
