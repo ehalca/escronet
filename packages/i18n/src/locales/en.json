@@ -84,7 +84,9 @@
     "autoArchive_1d": "1 day",
     "autoArchive_1w": "1 week",
     "autoArchive_1m": "1 month",
-    "autoArchiveError": "Could not save. Try again."
+    "autoArchiveError": "Could not save. Try again.",
+    "fullScreenLabel": "Full-screen scam warnings are off",
+    "fullScreenSublabel": "On a locked phone, scam warnings show only as a notification. Tap to allow full-screen warnings."
   },
   "serverTranscription": {
     "settingLabel": "Cloud transcription",

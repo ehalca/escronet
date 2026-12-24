@@ -135,7 +135,7 @@ JS (`callEventService.ts`) forwards `riskLevel`, `category`, `score` and `transc
 | `FOREGROUND_SERVICE_MICROPHONE` | Required on Android 14+ for an FGS that records |
 | `RECEIVE_BOOT_COMPLETED` | Restart after reboot |
 | `RECEIVE_SMS` (runtime), `SYSTEM_ALERT_WINDOW` | OTP monitor and overlay, see [sms-otp-banner.md](sms-otp-banner.md) |
-| `USE_FULL_SCREEN_INTENT` | Scam warning above the lock screen (`ScamWarningActivity`). Granted at install up to Android 13; on Android 14+ Google Play limits it to calling and alarm apps, and the direct start via `SYSTEM_ALERT_WINDOW` still works |
+| `USE_FULL_SCREEN_INTENT` | Scam warning above the lock screen (`ScamWarningActivity`). Granted at install up to Android 13; on Android 14+ Google Play limits it to calling and alarm apps. Escronet's Play declaration is "none of these", so on Play installs it starts off; the direct start via `SYSTEM_ALERT_WINDOW` still works, and Settings shows a "Full-screen scam warnings are off" row (only while it's off) that opens the system screen to allow it (`OverlayPermission.requestFullScreenIntent`) |
 
 The manifest declares `foregroundServiceType="microphone|specialUse"`, but the service starts with **`specialUse` only** in `onCreate()`. `startRecording()` calls `startForeground` again with `SPECIAL_USE | MICROPHONE` just before opening `AudioRecord`. Starting with the microphone type before `RECORD_AUDIO` is granted throws a `SecurityException` on Android 14+.
 
