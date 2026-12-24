@@ -16,7 +16,7 @@
 | What | Scheme | Source of truth |
 |---|---|---|
 | Mobile marketing version | SemVer `MAJOR.MINOR.PATCH` | `apps/mobile/package.json` (not the root `package.json`) |
-| Mobile build number | `git rev-list --count HEAD` on `main`. The **same number** is used for Android `versionCode` and iOS `CFBundleVersion`. | Computed in CI |
+| Mobile build number | `git rev-list --count HEAD` on `main`, plus 100 (codes up to 48 were taken by hand-uploaded and failed builds; Play never reuses a version code). The **same number** is used for Android `versionCode` and iOS `CFBundleVersion`. | Computed in CI |
 | API level | Integer `API_LEVEL`, raised when a procedure gets a new breaking version | `packages/shared` |
 | Backend, frontend, transcriber | SemVer per component | Each `package.json` / release-please manifest |
 | Docker images | Fixed tags `backend:1.8.0` and `backend:sha-<short>`, never overwritten. Prod pins an exact tag. | Docker Hub |
