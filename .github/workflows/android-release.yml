@@ -180,9 +180,10 @@ jobs:
           packageName: com.escronet
           releaseFiles: apps/mobile/android/app/build/outputs/bundle/release/*.aab
           track: ${{ inputs.track || 'internal' }}
-          status: completed
-          # userFraction only meaningful on production staged rollout
-          userFraction: ${{ (inputs.track == 'production') && inputs.rollout || '1.0' }}
+          # A staged rollout (production) is "inProgress" with a fraction below 1; every
+          # other track is a full release, where the action rejects any userFraction.
+          status: ${{ inputs.track == 'production' && 'inProgress' || 'completed' }}
+          userFraction: ${{ inputs.track == 'production' && inputs.rollout || '' }}
           whatsNewDirectory: distribution/whatsnew
           releaseName: "v${{ steps.ver.outputs.name }} (build ${{ steps.ver.outputs.code }})"
           inAppUpdatePriority: 2
