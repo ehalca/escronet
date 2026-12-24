@@ -87,7 +87,7 @@ PostgreSQL via TypeORM. Connection options live in `src/database/database.config
 
 The schema is managed only by migrations in `src/database/migrations/`. `synchronize` is **off** in every environment.
 
-- **Pending migrations run automatically on startup** (`migrationsRun: true`). A deploy (watchtower pulls the image, then the container restarts) applies them with no manual step. Each migration runs in its own transaction (`migrationsTransactionMode: "each"`).
+- **Pending migrations run automatically on startup** (`migrationsRun: true`). In prod, `deploy/blue-green.sh` also runs them as a one-shot step before the new version takes traffic, so a failing migration stops the deploy while the old version keeps serving; the run on startup is then a no-op. Each migration runs in its own transaction (`migrationsTransactionMode: "each"`).
 - `1797346426998-Baseline` is the schema as it was when `synchronize` was switched off (2026-12-15). On databases created earlier by `synchronize` (production, existing dev databases) it detects the existing `users` table and is only recorded as applied. Production's schema was checked against the entities before the switch: no differences. The baseline can't be reverted.
 
 Workflow for a schema change (run from `apps/backend/`, with the local Postgres running):

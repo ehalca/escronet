@@ -1,3 +1,45 @@
+# Prod stack on the homelab host (docs/deployment.md, docs/ci-cd.md section 6).
+#
+# backend and frontend run as two colours, blue and green. nginx sends traffic to
+# the colour named in nginx/upstreams/*.conf; deploy/blue-green.sh starts the new
+# version in the idle colour, checks it, switches nginx and stops the old colour.
+# The image of each colour is an exact tag, kept in .env next to this file:
+#
+#   BACKEND_BLUE_IMAGE=ehalca/escronet:backend-sha-1a2b3c4
+#   BACKEND_GREEN_IMAGE=...
+#   FRONTEND_BLUE_IMAGE=... / FRONTEND_GREEN_IMAGE=...
+#   TRANSCRIBER_IMAGE=ehalca/escronet:transcriber-sha-1a2b3c4
+#
+# Run compose from this directory so .env is read:
+#   docker compose -f prod-docker-compose.yml ps
+
+x-backend: &backend
+  restart: unless-stopped
+  depends_on:
+    - postgres
+  environment:
+    PORT: 3010
+    DB_HOST: postgres
+    DB_PORT: 5432
+    DB_USER: escronet
+    DB_NAME: escronet
+    NODE_ENV: production
+    # Cloud transcription (docs/server-transcription.md): users see the setting and,
+    # after consent, their call audio is transcribed by the transcriber service.
+    SERVER_TRANSCRIPTION_ENABLED: "true"
+  volumes:
+    - ./firebase-service-account.json:/run/secrets/firebase-service-account.json:ro
+  env_file:
+    - ./prod.env
+
+x-frontend: &frontend
+  restart: unless-stopped
+  environment:
+    PORT: 3011
+    NODE_ENV: production
+  env_file:
+    - ./prod.env
+
 services:
   postgres:
     image: postgres:16
@@ -11,33 +53,28 @@ services:
     env_file:
       - ./prod.env
 
-  backend:
-    image: ehalca/escronet:backend
-    restart: unless-stopped
-    depends_on:
-      - postgres
-    environment:
-      PORT: 3010
-      DB_HOST: postgres
-      DB_PORT: 5432
-      DB_USER: escronet
-      DB_NAME: escronet
-      NODE_ENV: production
-    volumes:
-      - ./firebase-service-account.json:/run/secrets/firebase-service-account.json:ro
-    env_file:
-      - ./prod.env
-    labels:
-      - "com.centurylinklabs.watchtower.enable=true"
+  backend-blue:
+    <<: *backend
+    image: ${BACKEND_BLUE_IMAGE:-ehalca/escronet:backend}
 
-  # Server-side transcription worker (docs/server-transcription.md). Opt-in: it only
-  # starts with `docker compose --profile transcriber up -d`. Needs the NVIDIA driver and
-  # Docker GPU access on the host (tools/whisper-bench/install-nvidia.sh). The model
-  # (~480 MB, plus ~600 MB for the scam classifier) downloads into ./transcriber-models on first start; the container runs as
-  # uid 10001, so create it first:  mkdir transcriber-models && sudo chown 10001 transcriber-models
+  backend-green:
+    <<: *backend
+    image: ${BACKEND_GREEN_IMAGE:-ehalca/escronet:backend}
+
+  frontend-blue:
+    <<: *frontend
+    image: ${FRONTEND_BLUE_IMAGE:-ehalca/escronet:frontend}
+
+  frontend-green:
+    <<: *frontend
+    image: ${FRONTEND_GREEN_IMAGE:-ehalca/escronet:frontend}
+
+  # Server-side transcription worker (docs/server-transcription.md), on the GT 1030.
+  # Whisper downloads into the transcriber-models volume on first start. The scam
+  # classifier (shadow mode: verdicts are recorded, never alert) is our fine-tuned
+  # model, copied once into ./classifier-models/scam-mmbert-v4 (tools/scam-classifier).
   transcriber:
-    image: ehalca/escronet:transcriber
-    profiles: ["transcriber"]
+    image: ${TRANSCRIBER_IMAGE:-ehalca/escronet:transcriber}
     restart: unless-stopped
     runtime: nvidia
     depends_on:
@@ -49,16 +86,16 @@ services:
       DB_NAME: escronet
       WHISPER_MODEL: small
       WHISPER_LANGUAGES: ru,ro,en
-      # Scam classifier in shadow mode (docs/server-transcription.md#scam-classifier-shadow-mode):
-      # laya-multilingual on CPU, ~0.3 s and ~1.5 GB RAM; verdicts are recorded, never alert.
-      CLASSIFIER: laya
-      CLASSIFIER_THREADS: 4
+      CLASSIFIER: finetuned
+      CLASSIFIER_MODEL: /classifier/scam-mmbert-v4
+      CLASSIFIER_THREADS: 3
       NVIDIA_VISIBLE_DEVICES: all
       NVIDIA_DRIVER_CAPABILITIES: compute,utility
     env_file:
       - ./prod.env   # DB_PASSWORD
     volumes:
-      - ./transcriber-models:/models
+      - transcriber-models:/models
+      - ./classifier-models:/classifier:ro
     deploy:
       resources:
         reservations:
@@ -67,19 +104,6 @@ services:
               count: all
               capabilities: [gpu]
     stop_grace_period: 30s   # lets the worker finish the chunk in hand
-    labels:
-      - "com.centurylinklabs.watchtower.enable=true"
-
-  frontend:
-    image: ehalca/escronet:frontend
-    restart: unless-stopped
-    environment:
-      PORT: 3011
-      NODE_ENV: production
-    env_file:
-      - ./prod.env
-    labels:
-      - "com.centurylinklabs.watchtower.enable=true"
 
   nginx:
     image: nginx:alpine
@@ -89,13 +113,11 @@ services:
       - "443:443"
     volumes:
       - ./nginx/conf.d:/etc/nginx/conf.d:ro
+      - ./nginx/upstreams:/etc/nginx/upstreams:ro
       - ./certbot/www:/var/www/certbot:ro
       - ./certbot/conf:/etc/letsencrypt:ro
     # Reload every 6 h so a certificate renewed by the certbot service is picked up.
     command: /bin/sh -c 'while :; do sleep 6h & wait $${!}; nginx -s reload; done & exec nginx -g "daemon off;"'
-    depends_on:
-      - backend
-      - frontend
 
   # Renews the Let's Encrypt certificate (checked every 12 h, renewed 30 days
   # before expiry). Without a restart policy it stayed down after it was stopped
@@ -113,12 +135,5 @@ services:
                sleep 12h & wait $${!};
              done"
 
-  watchtower:
-    image: containrrr/watchtower
-    restart: unless-stopped
-    volumes:
-      - /var/run/docker.sock:/var/run/docker.sock
-    command: --interval 30 --label-enable
-    environment:
-      WATCHTOWER_CLEANUP: "true"
-      DOCKER_API_VERSION: "1.45"
+volumes:
+  transcriber-models:

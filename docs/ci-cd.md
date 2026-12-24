@@ -1,6 +1,6 @@
 # CI/CD, versioning and breaking changes
 
-> **Status: agreed design, being implemented.** Step 1 of section 8 (`ci.yml`) is done; the rest is not built yet. The workflows that run today are listed under [Current state](#current-state).
+> **Status: agreed design, being implemented.** Step 1 of section 8 (`ci.yml`) is done, and the server side of step 2; the rest is not built yet. The workflows that run today are listed under [Current state](#current-state).
 
 ## Goals and constraints
 
@@ -170,7 +170,7 @@ Required secrets:
 ## 8. Implementation order
 
 1. ~~`ci.yml` with required checks, the frontend ESLint fix, and PR title lint.~~ Done, see [ci.yml today](#ciyml-today).
-2. Server: fixed image tags, explicit migration step, blue/green deploy with backup and rollback, then remove Watchtower.
+2. Server: fixed image tags, explicit migration step, blue/green deploy with backup and rollback, then remove Watchtower. **Server side done 2026-12-24** (`deploy/blue-green.sh`, compose colours, Watchtower removed; see [deployment.md](deployment.md#subsequent-deploys-bluegreen)). Still open: the `server.yml` workflow that builds the `sha-` tags and runs the script after CI; until it lands, `deploy.yml` still pushes the moving tags but nothing deploys them.
 3. Version headers, `config/version-policy.json`, `app.versionPolicy`, the 426 middleware, and the update popup and blocking screen in the app.
 4. release-please, the shared build number, the merged `ios.yml`, Android promotion and rollout.
 5. Contract diff, migration lint, the backward-compatibility suite, and `store-gate.yml`.
