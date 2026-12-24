@@ -1,0 +1,103 @@
+# Server deploy (docs/ci-cd.md, section 6). Runs after CI passes on main, or by
+# hand. Builds the images with fixed tags (backend-sha-<short> …, never
+# overwritten) on the self-hosted runner on the prod host, then runs the
+# blue/green deploy there (deploy/blue-green.sh). Replaces deploy.yml + Watchtower.
+name: Server deploy
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      skip_transcriber:
+        description: 'Leave the transcriber on its current image'
+        type: boolean
+        default: false
+      watch_seconds:
+        description: 'How long to watch the new colour before stopping the old'
+        default: '600'
+
+# One deploy at a time; never cancel one halfway.
+concurrency:
+  group: server-deploy
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build images
+    # After CI: only when it passed on a push to main (not on a PR run).
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
+    runs-on: [self-hosted, X64]
+    outputs:
+      tag: ${{ steps.tag.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+
+      - name: Image tag
+        id: tag
+        run: echo "tag=sha-$(git rev-parse --short=7 HEAD)" >> "$GITHUB_OUTPUT"
+
+      - uses: docker/login-action@v3
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      # The plain tags (backend, frontend, transcriber) still move with main, for
+      # local use; prod runs only the fixed sha tags.
+      - name: Build & push backend
+        uses: docker/build-push-action@v5
+        with:
+          context: .
+          file: apps/backend/Dockerfile
+          push: true
+          tags: |
+            ehalca/escronet:backend-${{ steps.tag.outputs.tag }}
+            ehalca/escronet:backend
+
+      - name: Build & push frontend
+        uses: docker/build-push-action@v5
+        with:
+          context: .
+          file: apps/frontend/Dockerfile
+          push: true
+          tags: |
+            ehalca/escronet:frontend-${{ steps.tag.outputs.tag }}
+            ehalca/escronet:frontend
+          build-args: |
+            NEXT_PUBLIC_BACKEND_URL=https://escronet.com
+
+      - name: Build & push transcriber
+        if: ${{ !inputs.skip_transcriber }}
+        uses: docker/build-push-action@v5
+        with:
+          context: apps/transcriber
+          file: apps/transcriber/Dockerfile
+          push: true
+          tags: |
+            ehalca/escronet:transcriber-${{ steps.tag.outputs.tag }}
+            ehalca/escronet:transcriber
+
+  deploy:
+    name: Blue/green deploy
+    needs: build
+    runs-on: [self-hosted, X64]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+
+      - name: Deploy ${{ needs.build.outputs.tag }}
+        run: deploy/blue-green.sh "${{ needs.build.outputs.tag }}"
+        env:
+          BACKUP_KEY: ${{ secrets.BACKUP_KEY }}
+          WATCH_SECONDS: ${{ inputs.watch_seconds || '600' }}
+          SKIP_TRANSCRIBER: ${{ inputs.skip_transcriber && '1' || '0' }}
