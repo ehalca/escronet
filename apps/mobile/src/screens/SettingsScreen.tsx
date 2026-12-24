@@ -1,5 +1,8 @@
-import React, { useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import {
+  AppState,
+  NativeModules,
+  Platform,
   View,
   Text,
   TouchableOpacity,
@@ -32,6 +35,10 @@ import {
 } from "../services/guardianSharingService";
 import { GuardianSharingConsentModal } from "../components/GuardianSharingConsentModal";
 
+const OverlayPermission = NativeModules.OverlayPermission as
+  | { isFullScreenIntentGranted: () => Promise<boolean>; requestFullScreenIntent: () => void }
+  | undefined;
+
 type Props = {
   navigation: NativeStackNavigationProp<SettingsStackParamList, "SettingsMain">;
 };
@@ -53,6 +60,7 @@ export function SettingsScreen({ navigation }: Props): React.JSX.Element {
           />
           <GuardianSharingRow />
           <ServerTranscriptionRow />
+          <FullScreenWarningRow />
         </Section>
 
         <Section title={t("settings.sectionAlerts")}>
@@ -168,6 +176,40 @@ function ServerTranscriptionRow(): React.JSX.Element | null {
         onClose={() => setConsentVisible(false)}
       />
     </>
+  );
+}
+
+/**
+ * Shown only while the full-screen intent permission is off (Android 14+ Play installs):
+ * the scam warning then can't open over the lock screen. Re-checked on return to the app.
+ */
+function FullScreenWarningRow(): React.JSX.Element | null {
+  const { t } = useTranslation();
+  const [granted, setGranted] = useState(true);
+
+  const check = useCallback(() => {
+    OverlayPermission?.isFullScreenIntentGranted().then(setGranted).catch(() => setGranted(true));
+  }, []);
+
+  useEffect(() => {
+    if (Platform.OS !== "android") return;
+    check();
+    const sub = AppState.addEventListener("change", (state) => {
+      if (state === "active") check();
+    });
+    return () => sub.remove();
+  }, [check]);
+
+  if (granted || !OverlayPermission) return null;
+
+  return (
+    <SettingsRow
+      label={t("settings.fullScreenLabel")}
+      sublabel={t("settings.fullScreenSublabel")}
+      sublabelLines={3}
+      onPress={() => OverlayPermission.requestFullScreenIntent()}
+      hasChevron
+    />
   );
 }
 

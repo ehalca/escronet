@@ -86,7 +86,9 @@
     "autoArchive_1d": "1 zi",
     "autoArchive_1w": "1 săptămână",
     "autoArchive_1m": "1 lună",
-    "autoArchiveError": "Nu s-a putut salva. Încercați din nou."
+    "autoArchiveError": "Nu s-a putut salva. Încercați din nou.",
+    "fullScreenLabel": "Avertizările pe tot ecranul sunt dezactivate",
+    "fullScreenSublabel": "Pe un telefon blocat, avertizările de fraudă apar doar ca notificare. Atingeți pentru a permite avertizările pe tot ecranul."
   },
   "serverTranscription": {
     "settingLabel": "Transcriere în cloud",
