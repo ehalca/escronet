@@ -5,6 +5,8 @@ name: CI
 
 on:
   pull_request:
+    # "edited" re-runs the checks when the PR title changes.
+    types: [opened, synchronize, reopened, edited]
   push:
     branches: [main]
 
