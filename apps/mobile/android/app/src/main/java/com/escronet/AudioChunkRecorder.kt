@@ -34,6 +34,44 @@ class AudioChunkRecorder(private val outputDir: File, private val context: Conte
         const val SAMPLE_RATE = 16_000
         private const val CHANNEL = AudioFormat.CHANNEL_IN_MONO
         private const val ENCODING = AudioFormat.ENCODING_PCM_16BIT
+
+        /** 16 kHz mono 16-bit PCM WAV, the format whisper.cpp and the AAC encoder read. */
+        internal fun writeWav(file: File, pcm: ShortArray, numSamples: Int) {
+            val dataSize = numSamples * 2 // 16-bit = 2 bytes per sample
+            FileOutputStream(file).use { out ->
+                // RIFF header
+                out.write("RIFF".toByteArray())
+                out.writeLE32(36 + dataSize)
+                out.write("WAVE".toByteArray())
+                // fmt chunk
+                out.write("fmt ".toByteArray())
+                out.writeLE32(16)
+                out.writeLE16(1)                              // PCM
+                out.writeLE16(1)                              // mono
+                out.writeLE32(SAMPLE_RATE)
+                out.writeLE32(SAMPLE_RATE * 2)               // byte rate
+                out.writeLE16(2)                              // block align
+                out.writeLE16(16)                             // bits per sample
+                // data chunk
+                out.write("data".toByteArray())
+                out.writeLE32(dataSize)
+                val bytes = ByteArray(dataSize)
+                for (i in 0 until numSamples) {
+                    bytes[i * 2]     = (pcm[i].toInt() and 0xFF).toByte()
+                    bytes[i * 2 + 1] = ((pcm[i].toInt() shr 8) and 0xFF).toByte()
+                }
+                out.write(bytes)
+            }
+        }
+
+        private fun FileOutputStream.writeLE32(v: Int) {
+            write(v and 0xFF); write((v shr 8) and 0xFF)
+            write((v shr 16) and 0xFF); write((v shr 24) and 0xFF)
+        }
+
+        private fun FileOutputStream.writeLE16(v: Int) {
+            write(v and 0xFF); write((v shr 8) and 0xFF)
+        }
     }
 
     /**
@@ -128,42 +166,5 @@ class AudioChunkRecorder(private val outputDir: File, private val context: Conte
         } catch (e: IOException) {
             Log.w(TAG, "External cache copy failed — use exec-out command above", e)
         }
-    }
-
-    private fun writeWav(file: File, pcm: ShortArray, numSamples: Int) {
-        val dataSize = numSamples * 2 // 16-bit = 2 bytes per sample
-        FileOutputStream(file).use { out ->
-            // RIFF header
-            out.write("RIFF".toByteArray())
-            out.writeLE32(36 + dataSize)
-            out.write("WAVE".toByteArray())
-            // fmt chunk
-            out.write("fmt ".toByteArray())
-            out.writeLE32(16)
-            out.writeLE16(1)                              // PCM
-            out.writeLE16(1)                              // mono
-            out.writeLE32(SAMPLE_RATE)
-            out.writeLE32(SAMPLE_RATE * 2)               // byte rate
-            out.writeLE16(2)                              // block align
-            out.writeLE16(16)                             // bits per sample
-            // data chunk
-            out.write("data".toByteArray())
-            out.writeLE32(dataSize)
-            val bytes = ByteArray(dataSize)
-            for (i in 0 until numSamples) {
-                bytes[i * 2]     = (pcm[i].toInt() and 0xFF).toByte()
-                bytes[i * 2 + 1] = ((pcm[i].toInt() shr 8) and 0xFF).toByte()
-            }
-            out.write(bytes)
-        }
-    }
-
-    private fun FileOutputStream.writeLE32(v: Int) {
-        write(v and 0xFF); write((v shr 8) and 0xFF)
-        write((v shr 16) and 0xFF); write((v shr 24) and 0xFF)
-    }
-
-    private fun FileOutputStream.writeLE16(v: Int) {
-        write(v and 0xFF); write((v shr 8) and 0xFF)
     }
 }

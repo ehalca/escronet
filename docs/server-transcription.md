@@ -380,8 +380,9 @@ The backend log line per chunk adds `classifier=<score>/<category>` and ` (disag
 **Real-phone test (2026-12-23, Redmi Note 5, local stack).** Five scripted ru calls (`tools/scam-classifier/live-scripts/ru.md`), the fine-tuned model v4 in the worker:
 
 - **Only the phone holder's voice is recorded.** Even on speakerphone with mute off, none of the caller's lines reached the transcript; call audio processing removes the loudspeaker from the microphone. A 15 s chunk holds one short user line (2–6 s of speech). The classifier must judge the user's replies alone; the regex, written for the caller's words, matched nothing in any call.
-- **One confident chunk is not enough.** v4 scored 0.985 on «Отличная идея, он будет рад. Детей тоже привести.» in a family call, and 0.99–1.00 on short replies in scam calls that carry no red flag. Requiring two chunks ≥ the threshold removed those and still escalated the bank/SMS script on the right line («пришло сообщение, тут написано, что код никому нельзя сообщать»).
-- **Missed:** the victim agreeing to pay («есть только на карте») scores ~0. v6 adds victim-side scam scripts for this.
+- **One confident chunk is not enough.** v4 scored 0.985 on «Отличная идея, он будет рад. Детей тоже привести.» in a family call, and 0.99–1.00 on short replies in scam calls that carry no red flag. Requiring two chunks ≥ the threshold removed those and still escalated the bank/SMS script on the right line («пришло сообщение, тут написано, что код никому нельзя сообщать»). Relaxed on 2026-12-24 to a run of **consecutive** chunks, one ≥ the threshold and the next ≥ 0.90: the money-transfer script scored «Только на карте» 0.99, then «я возьму ручку» 0.92, and stayed silent under the old rule. Replayed over the 15 stored test calls, the new rule added only that call; in ordinary calls a confident chunk was always followed by a low one.
+- **Missed:** the victim agreeing to pay («есть только на карте») scores ~0 with v4 and v7. Patterns v3 add victim-side `MONEY_TRANSFER` and `FAMILY_EMERGENCY` groups for it ([analyzer.md](analyzer.md)).
+- **Sentences cut at the chunk boundary.** Only «Только на карте» of «у меня дома столько нет, есть только на карте» reached Whisper. The call is now recorded as one continuous stream, cut into chunks that overlap by 2 s (`CallAudioStream`, [android.md](android.md)).
 - The language lock held: every call stayed Russian from the first settled chunk.
 - Alerts reached the guardian (emulator) and the victim's phone, unlocked (overlay) and locked (`ScamWarningActivity`, see [android.md](android.md)).
 
@@ -391,9 +392,10 @@ The backend log line per chunk adds `classifier=<score>/<category>` and ` (disag
 |---|---|
 | `TRANSCRIBE_DEBUG_KEEP_TRANSCRIPTS=true` | Keeps each chunk's transcript in `transcription_jobs` after analysis (deleted with the job at retention), so test calls can be read back |
 | `CLASSIFIER_DEBUG_ALERTS=true` | A classifier score ≥ `CLASSIFIER_SHADOW_THRESHOLD` escalates the call like a regex match (alert, guardian push). Categories: `sms_code` → `SMS_CODE_REQUEST`, `card_or_password` → `CREDENTIAL_REQUEST`, `money_transfer` → `MONEY_TRANSFER`, `remote_access` → `TECH_SUPPORT`; the excerpt is the chunk's start, digits masked |
-| `CLASSIFIER_DEBUG_ALERT_CHUNKS` (default 2) | With the above: how many chunks of the call must score ≥ the threshold before it escalates |
+| `CLASSIFIER_DEBUG_ALERT_CHUNKS` (default 2) | With the above: how many **consecutive** chunks must score ≥ `CLASSIFIER_DEBUG_SUPPORT_THRESHOLD`, at least one of them ≥ `CLASSIFIER_SHADOW_THRESHOLD`. A chunk without a score (silence) breaks the run |
+| `CLASSIFIER_DEBUG_SUPPORT_THRESHOLD` (default 0.90) | With the above: the score the other chunks of the run need |
 
-**Going live** (not done): escalate only when the regex found nothing and at least two chunks scored ≥ the threshold (as `CLASSIFIER_DEBUG_ALERT_CHUNKS`), possibly to a level below HIGH, and update the privacy page, which today says the classifier "does not trigger alerts".
+**Going live** (not done): escalate only when the regex found nothing and a run of consecutive chunks agrees (as `CLASSIFIER_DEBUG_ALERT_CHUNKS`), possibly to a level below HIGH, and update the privacy page, which today says the classifier "does not trigger alerts".
 
 **Worker settings:** `CLASSIFIER=laya` or `finetuned` (default `off`), `CLASSIFIER_MODEL`, `CLASSIFIER_THREADS` (default 4). The model (~650 MB) downloads into `HF_HOME` on first start; RAM ~1.5 GB. A classifier that fails to load or to answer is logged and skipped; it never costs a transcript. laya makes no network calls besides the Hugging Face download (checked in its source); the image sets `HF_HUB_DISABLE_TELEMETRY=1`.
 

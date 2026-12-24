@@ -143,6 +143,8 @@ The classifier identifies known scam patterns in the transcript. Categories are 
 | `AUTHORITY_IMPERSONATION` | Police, SIS, BNM or cyber-crime centre scripts: "secret of the investigation", "help us catch", property to be seized, terrorism financing, "don't tell the bank teller" | ✅ |
 | `TELECOM_IMPERSONATION` | Mobile operator scripts: SIM blocked or expiring, eSIM transfer, contract update, operator name followed by a code or app request | ✅ |
 | `INVESTMENT_SCAM` | Guaranteed income, income per day, trading platform, personal analyst or broker, withdrawal fee, gas/oil/crypto investment, trading bot | ✅ |
+| `FAMILY_EMERGENCY` | Relative in trouble: accident, hit a pedestrian, settle it peacefully, pay for treatment before a case is opened (ru/ro) | ✅ |
+| `MONEY_TRANSFER` | The victim's side of a money demand: not that much at home, only on the card, withdraw all savings, how much to transfer, which card to send to (ru/ro). Also the classifier's `money_transfer` label | ✅ |
 | `TECH_SUPPORT` | Remote access (AnyDesk, TeamViewer, RustDesk), screen sharing, accessibility permissions, apps from a link, turning off Play Protect | ✅ |
 | `UNKNOWN_SCAM` | Classifier indicates scam with high confidence but no specific category matched | — (needs an ML classifier) |
 

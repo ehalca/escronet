@@ -8,7 +8,8 @@ Source: `apps/mobile/android/app/src/main/java/com/escronet/`
 | --- | --- |
 | `CallDetectionForegroundService.kt` | Long-running service: call state listener, alert timers, audio analysis loop, SMS OTP monitor, event emission to JS |
 | `CallStateBroadcastReceiver.kt` | Restarts the service on `BOOT_COMPLETED` and (best-effort) on `PHONE_STATE` |
-| `AudioChunkRecorder.kt` | Records the microphone to 16 kHz mono 16-bit PCM WAV |
+| `CallAudioStream.kt` | The call loop's recording: one microphone session per call, cut into 15 s chunks that overlap by 2 s |
+| `AudioChunkRecorder.kt` | One-off recordings for the debug commands, and the shared WAV writer (16 kHz mono 16-bit PCM) |
 | `WhisperTranscriber.kt` | Kotlin wrapper around the whisper.cpp JNI library |
 | `TranscriptAnalyzer.kt` | Keyword/regex scam detection on transcripts |
 | `PhoneStateModule.kt` | RN module: `isCallActive()`, `consumePendingCallEnd()` |
@@ -49,6 +50,7 @@ Call detection is native-only. Don't add a JS call detection layer or use notife
 ### Recording — `AudioChunkRecorder`
 
 - Format: 16 kHz, mono, 16-bit PCM WAV, which is what whisper.cpp expects. Files are written to `cacheDir/audio_chunk_<n>.wav` and deleted after transcription.
+- **Overlap at the boundary.** When the last 300 ms of a chunk are clearly louder than its background (the 20th percentile of 50 ms frame levels, ×3, at least RMS 250), someone was talking at the cut, and the next chunk starts with the last `OVERLAP_SECONDS` (2 s) of this one (`carryOver`). A sentence split by the boundary then reaches Whisper whole once, and that chunk is up to 17 s long. A chunk that ends in silence carries nothing: repeating a short reply in two chunks would make one confident line count twice for the backend's consecutive-chunk classifier rule. Only the call loop uses it; debug recordings and `DEBUG_FEED_WAVS` files don't.
 - Source: `VOICE_RECOGNITION` on devices, `MIC` on emulators (detected via `Build.FINGERPRINT`), because the emulator doesn't route the host mic to `VOICE_RECOGNITION`.
 - **Only the user's side of the call is captured.** Android doesn't give third-party apps the far-end (caller) audio. So detection works on what the user says, for example reading out an OTP or a card number, not on what the scammer says.
 - `record()` blocks until `maxDurationSeconds` is reached or `stop()` is called. The service always calls it on a background thread.
@@ -80,13 +82,15 @@ A deterministic keyword matcher, not an ML classifier. Each category has one or 
 | `AUTHORITY_IMPERSONATION` | "тайна следствия", "поймать мошенников", "квартира арестована", "secretul anchetei" |
 | `TELECOM_IMPERSONATION` | "сим-карта будет заблокирована", "переход на eSIM", "cartela SIM dezactivată" |
 | `INVESTMENT_SCAM` | "гарантированный доход", "сто евро в день", "комиссия за вывод", "venit garantat" |
+| `FAMILY_EMERGENCY` | "попал в аварию", "сбил человека", "решить вопрос мирно", "am făcut accident" |
+| `MONEY_TRANSFER` | "дома столько нет", "есть только на карте", "сколько нужно перевести", "nu am atâția bani" |
 
 Detection is deliberately broad: a single match flags the call. False positives are tolerated because the result is an alert, not a block.
 
 ### Loop — `CallDetectionForegroundService`
 
 - `startAudioAnalysis()` runs once the 30s threshold is reached (`emitGuardianThreshold`). It runs on the `escronet-audio-analysis` thread until the call ends.
-- Each iteration: `startRecording(n)`, wait up to 15s (checking every 200 ms for the call ending), `stopRecording()`, then `transcribeAndAnalyze(wav, n)` on a separate thread so the next chunk records while the previous one is transcribed.
+- The loop opens one `CallAudioStream` for the whole call. Each iteration waits up to 15 s (checking every 200 ms for the call ending), then `cut(n)` writes everything since the previous cut **plus the previous chunk's last 2 s** to a WAV, and `processChunk` / `transcribeAndAnalyze` handle it on a separate thread while recording goes on. Opening a new `AudioRecord` per chunk lost the words spoken during the switch («тут написано» vanished between «Пришло сообщение» and «…нельзя сообщать» in a live test), and a sentence split by the boundary was only seen in halves. Chunks after the first are ~17 s. **The chunk cut at hang-up is analysed too** when it holds at least `MIN_FINAL_CHUNK_SECONDS` (2 s) of new audio: reading out the code is often the last thing said before hanging up. Its result can't warn the phone any more (it becomes a notification), but the backend still updates the alert and pushes the guardian. In server mode `onIdle` leaves the session open while the loop is running; the loop queues that last upload and then `endServerSession()`, so `/end` still follows it. Uploads keep `MIN_UPLOAD_SPACING_MS` (8.5 s) apart, because the backend refuses chunks closer than 8 s and the last one can follow the previous one by a second.
 - `startRecording` / `stopRecording` / `transcribeAndAnalyze` are the only entry points to the pipeline. The debug commands below use them too.
 - **Server transcription** (opt-in, [server-transcription.md](server-transcription.md)): when `server_transcription_enabled` is set in `escronet_prefs`, each chunk goes through `processChunk()` instead: `AacChunkEncoder` → `ServerTranscriptionClient` upload on the `escronet-server-tx` executor, with `transcribeAndAnalyze()` as the per-chunk fallback. A poll thread turns a server match into the same local warning; `risk_escalated` then carries `source: "server"` and JS only refreshes the list.
 - On a match, `analyzeTranscript()` emits `risk_escalated`:

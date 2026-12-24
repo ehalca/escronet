@@ -1,10 +1,10 @@
 {
   "$comment": "Scam phrase patterns, the single source for both analyzers: the backend (packages/shared/src/analyzer/scam-analyzer.ts) and the Android TranscriptAnalyzer, which Gradle bundles this file into as an asset. ICU/Java regex syntax, matched case-insensitively with Unicode-aware \\b and \\w. First matching group wins. After editing, add cases to scam-patterns.fixtures.json and run: node packages/shared/scripts/check-scam-patterns.mjs",
-  "version": 2,
+  "version": 4,
   "groups": [
     {
       "category": "SMS_CODE_REQUEST",
-      "pattern": "\\b((?:codes?|cod\\w*|код\\w*|подтвержд\\w*|confirmation|verification|verificare|confirmare)[\\s,.:\\-–]{1,4}(?:(?:is|este|это|—)[\\s,.:\\-–]{1,3})?(?:\\d[\\s,.\\-–]{0,3}){4,})"
+      "pattern": "\\b((?:codes?|cod\\w*|код\\w*|кот|подтвержд\\w*|confirmation|verification|verificare|confirmare)[\\s,.:\\-–]{1,4}(?:(?:is|este|это|—)[\\s,.:\\-–]{1,3})?(?:\\d[\\s,.\\-–]{0,3}){4,})"
     },
     {
       "category": "SMS_CODE_REQUEST",
@@ -53,6 +53,14 @@
     {
       "category": "TECH_SUPPORT",
       "pattern": "\\b(rustdesk|airdroid|quicksupport|энидеск|тимвьюер|раст\\s*деск|(?:демонстраци|трансляци)\\w*\\s+экрана|показать\\s+экран|partaj\\w*\\s+(?:a\\s+)?ecranului|partaj\\w*\\s+ecranul|специальн\\w*\\s+возможност\\w*|accesibilitat\\w*|(?:установи|скача)\\w*\\s+(?:\\w+\\s+){0,3}(?:по\\s+ссылке|из\\s+(?:смс|сообщени\\w*)|неизвестн\\w*\\s+источник\\w*)|(?:instal|descărc)\\w*\\s+(?:\\w+\\s+){0,3}(?:de\\s+pe\\s+linkul|din\\s+(?:link|mesaj|sms)|sursă\\s+necunoscută)|(?:отключ|выключ)\\w*\\s+(?:\\w+\\s+){0,2}(?:проверку\\s+приложений|плей\\s+защит\\w*|play\\s+protect|антивирус\\w*)|(?:dezactiv|opri)\\w*\\s+(?:\\w+\\s+){0,2}(?:play\\s+protect|verificarea\\s+aplicațiilor|antivirus\\w*))"
+    },
+    {
+      "category": "FAMILY_EMERGENCY",
+      "pattern": "\\b((?:попал\\w*|попала)\\s+в\\s+(?:аварию|дтп|беду)|сбил\\w*\\s+(?:человека|женщину|мужчину|пешехода|ребёнка|ребенка)|решить\\s+(?:этот\\s+)?вопрос\\s+(?:мирно|без\\s+суда|полюбовно|на\\s+месте)|компенсир\\w*\\s+(?:\\w+\\s+){0,2}лечени\\w*|пока\\s+(?:дело|заявление)\\s+(?:ещё\\s+|еще\\s+)?не\\s+(?:заведен\\w*|зарегистрирован\\w*|открыт\\w*|подан\\w*)|(?:am|a|ai)\\s+făcut\\s+(?:un\\s+)?accident|(?:am|a|ai)\\s+lovit\\s+(?:un\\s+om|o\\s+femeie|un\\s+bărbat|un\\s+pieton|un\\s+copil)|rezolv\\w*\\s+(?:\\w+\\s+){0,2}(?:pe\\s+cale\\s+amiabilă|fără\\s+dosar|fără\\s+poliți\\w*)|(?:până|pana)\\s+nu\\s+(?:se\\s+)?(?:deschide|înregistrează|porneşte|pornește)\\s+dosarul)"
+    },
+    {
+      "category": "MONEY_TRANSFER",
+      "pattern": "\\b((?:дома|наличн\\w*|налички|с\\s+собой)\\s+(?:у\\s+меня\\s+)?(?:столько|таких\\s+денег|такой\\s+суммы)\\s+нет|(?:столько|таких\\s+денег|такой\\s+суммы)\\s+(?:у\\s+меня\\s+)?(?:дома\\s+)?нет|нет,?\\s+(?:но\\s+)?есть\\s+(?:только|лишь)\\s+на\\s+(?:карт|сч[её]т|книжк)\\w*|(?:сниму|снять|сняла|снимаю|переведу|перевести|отдам|отдать)\\s+(?:\\w+\\s+){0,2}(?:все|всё)\\s+(?:деньги|сбережения|накопления)|(?:сколько|какую\\s+сумму)\\s+(?:\\w+\\s+)?(?:нужно|надо)\\s+(?:перевести|передать|перечислить)|на\\s+(?:какую\\s+карту|какой\\s+сч[её]т)\\s+(?:\\w+\\s+)?(?:переводить|перевести|перечислить|отправ\\w+)|n-?am\\s+(?:atâția|atâţia|atâta|așa\\s+mulți)\\s+bani|nu\\s+am\\s+(?:atâția|atâţia|atâta|așa\\s+mulți)\\s+bani|(?:am|sunt|e)\\s+(?:bani\\w*\\s+)?(?:doar|numai)\\s+pe\\s+card\\b|(?:scot|retrag|transfer|trimit|dau)\\s+(?:\\w+\\s+)?toți\\s+banii|(?:cât|câți\\s+bani)\\s+trebuie\\s+să\\s+(?:transfer|trimit|dau|virez)|pe\\s+ce\\s+(?:card|cont)\\s+(?:să\\s+)?(?:transfer|trimit|pun|virez))"
     }
   ]
 }

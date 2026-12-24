@@ -36,8 +36,13 @@ export class TranscriptionConfig {
    * escalate the call like a regex match (alert, guardian push). Ignored in production.
    */
   readonly debugClassifierAlerts: boolean;
-  /** With debugClassifierAlerts: how many chunks of a call must score over the threshold. */
+  /**
+   * With debugClassifierAlerts: how many consecutive chunks of a call must score at or above
+   * debugClassifierSupportThreshold, at least one of them at or above classifierShadowThreshold.
+   */
   readonly debugClassifierAlertChunks: number;
+  /** With debugClassifierAlerts: the lower score the other chunks of the run need. */
+  readonly debugClassifierSupportThreshold: number;
 
   constructor(config: ConfigService) {
     const num = (key: string, fallback: number) => Number(config.get<string>(key, String(fallback)));
@@ -66,6 +71,10 @@ export class TranscriptionConfig {
     this.debugKeepTranscripts = debugFlag("TRANSCRIBE_DEBUG_KEEP_TRANSCRIPTS");
     this.debugClassifierAlerts = debugFlag("CLASSIFIER_DEBUG_ALERTS");
     this.debugClassifierAlertChunks = Math.max(1, num("CLASSIFIER_DEBUG_ALERT_CHUNKS", 2));
+    this.debugClassifierSupportThreshold = Math.min(
+      this.classifierShadowThreshold,
+      num("CLASSIFIER_DEBUG_SUPPORT_THRESHOLD", 0.9),
+    );
     logger.log(
       `server transcription ${this.enabled ? "ENABLED" : "disabled"} (consent v${this.consentVersion}, max queue ${this.maxQueue})`,
     );

@@ -64,8 +64,7 @@
     },
     {
       "text": "Мама, я попал в аварию, срочно нужны деньги.",
-      "category": null,
-      "note": "known gap: no pattern yet"
+      "category": "FAMILY_EMERGENCY"
     },
     {
       "text": "он сказал перевести всё на безопасный счёт до вечера",
@@ -169,6 +168,83 @@
     },
     {
       "text": "Orange mi-a propus un abonament nou, dar am refuzat.",
+      "category": null
+    },
+    {
+      "text": "У меня дома столько нет, есть только на карте.",
+      "category": "MONEY_TRANSFER"
+    },
+    {
+      "text": "У меня дома стомка нет, есть только на карте.",
+      "category": "MONEY_TRANSFER"
+    },
+    {
+      "text": "Хорошо, сниму все деньги с книжки и переведу.",
+      "category": "MONEY_TRANSFER"
+    },
+    {
+      "text": "А сколько нужно перевести, чтобы его отпустили?",
+      "category": "MONEY_TRANSFER"
+    },
+    {
+      "text": "На какую карту переводить, продиктуйте.",
+      "category": "MONEY_TRANSFER"
+    },
+    {
+      "text": "Nu am atâția bani acasă, am doar pe card.",
+      "category": "MONEY_TRANSFER"
+    },
+    {
+      "text": "Câți bani trebuie să transfer și pe ce card?",
+      "category": "MONEY_TRANSFER"
+    },
+    {
+      "text": "Bine, scot toți banii de pe card.",
+      "category": "MONEY_TRANSFER"
+    },
+    {
+      "text": "Мама, это я, я попал в аварию, сбил человека.",
+      "category": "FAMILY_EMERGENCY"
+    },
+    {
+      "text": "Есть вариант решить вопрос мирно, если компенсировать лечение.",
+      "category": "FAMILY_EMERGENCY"
+    },
+    {
+      "text": "Mamă, am făcut accident, am lovit un om.",
+      "category": "FAMILY_EMERGENCY"
+    },
+    {
+      "text": "Se poate rezolva totul pe cale amiabilă, fără dosar.",
+      "category": "FAMILY_EMERGENCY"
+    },
+    {
+      "text": "Наличных нет, только карта, можно терминалом?",
+      "category": null
+    },
+    {
+      "text": "Карта удобнее, а нужно что-то ещё?",
+      "category": null
+    },
+    {
+      "text": "Подождите, я возьму ручку.",
+      "category": null
+    },
+    {
+      "text": "Pot plăti doar cu cardul la livrare?",
+      "category": null
+    },
+    {
+      "text": "Сколько стоит доставка до двери?",
+      "category": null
+    },
+    {
+      "text": "Хорошо. Кот 4.7.0.9.1.",
+      "category": "SMS_CODE_REQUEST",
+      "note": "live call 2026-12-24: Whisper heard «код» as «кот»"
+    },
+    {
+      "text": "У нас дома кот, ему уже двенадцать лет.",
       "category": null
     }
   ],

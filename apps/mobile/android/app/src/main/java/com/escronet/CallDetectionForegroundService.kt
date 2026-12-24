@@ -107,6 +107,7 @@ class CallDetectionForegroundService : Service() {
         @Volatile var stopped = false    // 403/404/409 on upload: no more uploads this call
         @Volatile var escalated = false  // the backend reported a match
         @Volatile var endedAtMs = 0L     // set when the call ends
+        @Volatile var lastUploadAtMs = 0L
         val pendingUploads = AtomicInteger(0)
     }
     private val serverClient by lazy { ServerTranscriptionClient() }
@@ -122,6 +123,8 @@ class CallDetectionForegroundService : Service() {
 
     // Entry-point recording state — shared between the call loop and debug commands
     private var activeRecorder: AudioChunkRecorder? = null
+    /** The call loop's continuous recording (see CallAudioStream); debug commands use activeRecorder. */
+    @Volatile private var callStream: CallAudioStream? = null
     private var recordingThread: Thread? = null
     @Volatile private var isRecording = false
     private var debugLastWavPath: String? = null
@@ -243,8 +246,11 @@ class CallDetectionForegroundService : Service() {
             isMonitoringCall = false
             callStartedAt = null
             unregisterSmsReceiver()
+            // A running audio loop cuts and uploads the final chunk, then closes the server
+            // session itself (endServerSession is queued after the uploads).
+            val loopRunning = audioAnalysisThread?.isAlive == true
             stopAudioAnalysis()
-            endServerSession()
+            if (!loopRunning) endServerSession()
             hideOtpOverlay()
             // Write the pending-end flag to SharedPreferences synchronously so JS can
             // consume it on next foreground even if the React context is unavailable now.
@@ -358,15 +364,7 @@ class CallDetectionForegroundService : Service() {
             return
         }
         isRecording = true
-
-        // Upgrade FGS type to include microphone before opening AudioRecord.
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            startForeground(
-                FOREGROUND_NOTIF_ID,
-                buildMonitorNotification(null),
-                ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE or ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
-            )
-        }
+        upgradeToMicrophoneForeground()
 
         val recorder = AudioChunkRecorder(cacheDir, applicationContext)
         activeRecorder = recorder
@@ -374,6 +372,40 @@ class CallDetectionForegroundService : Service() {
             recorder.record(MAX_SINGLE_RECORDING_SECONDS, chunkIndex)
             isRecording = false
         }.also { it.name = "escronet-recording-$chunkIndex"; it.isDaemon = true; it.start() }
+    }
+
+    /** Upgrades the FGS type to include microphone; required before opening AudioRecord. */
+    private fun upgradeToMicrophoneForeground() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            startForeground(
+                FOREGROUND_NOTIF_ID,
+                buildMonitorNotification(null),
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE or ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
+            )
+        }
+    }
+
+    /** Opens the call's continuous recording if it isn't running yet. False if it can't. */
+    private fun ensureCallStream(): Boolean {
+        if (callStream != null) return true
+        if (isRecording) {
+            Log.w(TAG, "ensureCallStream: a debug recording holds the mic — skipping")
+            return false
+        }
+        if (!hasRecordAudioPermission()) return false
+        upgradeToMicrophoneForeground()
+        val stream = CallAudioStream(cacheDir)
+        if (!stream.start()) return false
+        isRecording = true
+        callStream = stream
+        return true
+    }
+
+    private fun stopCallStream() {
+        val stream = callStream ?: return
+        callStream = null
+        stream.stop()
+        isRecording = false
     }
 
     /**
@@ -447,11 +479,16 @@ class CallDetectionForegroundService : Service() {
             }
 
             var chunkIndex = 0
+            val loopCallStartedAt = callStartedAt
             try {
                 while (audioAnalysisRunning && isMonitoringCall) {
                     val recordedAt = nowIso()
+                    // Captured while the call is live: after hang-up the call fields are reset.
+                    val call = currentCallContext()
                     val fed = if (BuildConfig.DEBUG) debugFeed.poll() else null
-                    if (fed == null) startRecording(chunkIndex)
+                    // One recording for the whole call, cut every CHUNK_DURATION_SECONDS with
+                    // an overlap (CallAudioStream); debug-fed WAVs replace it while they last.
+                    if (fed == null) ensureCallStream()
 
                     // Wait up to CHUNK_DURATION_SECONDS, bailing early if the call ends.
                     val deadline = System.currentTimeMillis() + CHUNK_DURATION_SECONDS * 1_000L
@@ -459,16 +496,26 @@ class CallDetectionForegroundService : Service() {
                         Thread.sleep(200)
                     }
 
+                    val callEnded = !isMonitoringCall
                     val wavPath = if (fed != null) {
                         fed.copyTo(File(cacheDir, "audio_chunk_$chunkIndex.wav"), overwrite = true).absolutePath
                     } else {
-                        stopRecording()
+                        // The last chunk of a call is analysed too: reading out the code is often
+                        // the last thing said before hanging up. Too little new audio is dropped.
+                        callStream?.cut(chunkIndex, minNewSeconds = if (callEnded) MIN_FINAL_CHUNK_SECONDS else 0)
                     }
                     when {
-                        wavPath == null -> Log.e(TAG, "Recording failed for chunk $chunkIndex — skipping")
-                        // Call already over: a partial last chunk can't change anything any more.
-                        !isMonitoringCall -> File(wavPath).delete()
-                        else -> processChunk(wavPath, chunkIndex, currentCallContext(), recordedAt)
+                        wavPath == null ->
+                            if (!callEnded) Log.e(TAG, "Recording failed for chunk $chunkIndex — skipping")
+                            else Log.d(TAG, "Final chunk $chunkIndex: under ${MIN_FINAL_CHUNK_SECONDS}s of new audio — dropped")
+                        // Already escalated: nothing more to find.
+                        transcriptEscalated.get() -> File(wavPath).delete()
+                        else -> {
+                            // After hang-up the result can't warn the phone any more, but the
+                            // backend still updates the alert and pushes the guardian.
+                            if (callEnded) Log.i(TAG, "Final chunk $chunkIndex: analysing after hang-up")
+                            processChunk(wavPath, chunkIndex, call, recordedAt)
+                        }
                     }
                     chunkIndex++
                 }
@@ -476,7 +523,10 @@ class CallDetectionForegroundService : Service() {
                 Log.d(TAG, "Audio analysis loop interrupted")
             } finally {
                 // Make sure the mic is released even if the loop exits early.
-                if (isRecording) stopRecording()
+                stopCallStream()
+                // The call ended while this loop ran: onIdle left the server session to us so the
+                // final chunk's upload is queued before the session is closed.
+                if (!isMonitoringCall) endServerSession(forCallStartedAt = loopCallStartedAt)
             }
 
             Log.d(TAG, "Audio analysis loop stopped after $chunkIndex chunk(s)")
@@ -614,6 +664,15 @@ class CallDetectionForegroundService : Service() {
         }
         val encodedAt = System.currentTimeMillis()
         val durationMs = (wav.length() - 44).coerceAtLeast(0) * 1_000 / (AudioChunkRecorder.SAMPLE_RATE * 2)
+        // The backend refuses chunks closer than TRANSCRIBE_MIN_CHUNK_INTERVAL_MS (8 s). Chunks
+        // come every 15 s, but the one cut at hang-up can follow the previous one by a second:
+        // wait out the rest instead of falling back to on-device Whisper for it.
+        val wait = session.lastUploadAtMs + MIN_UPLOAD_SPACING_MS - System.currentTimeMillis()
+        if (session.lastUploadAtMs > 0 && wait > 0) {
+            Log.d(TAG, "[server] chunk $chunkIndex: waiting ${wait} ms for the backend's chunk spacing")
+            Thread.sleep(wait)
+        }
+        session.lastUploadAtMs = System.currentTimeMillis()
         val result = serverClient.uploadChunk(session.id, chunkIndex, m4a, recordedAt, durationMs)
         val encodeMs = encodedAt - startedAt
         val uploadMs = System.currentTimeMillis() - encodedAt
@@ -675,9 +734,15 @@ class CallDetectionForegroundService : Service() {
         }.also { it.name = "escronet-server-poll"; it.isDaemon = true; it.start() }
     }
 
-    /** Called from onIdle(). Queued after the call's last upload, so no chunk is cut off. */
-    private fun endServerSession() {
+    /**
+     * Called when the call ends: from onIdle(), or by the audio loop after it queued the final
+     * chunk. Queued after the call's last upload, so no chunk is cut off. [forCallStartedAt]:
+     * only if the session still belongs to that call (a new call may have opened its own).
+     */
+    @Synchronized
+    private fun endServerSession(forCallStartedAt: String? = null) {
         val session = serverSession ?: return
+        if (forCallStartedAt != null && session.call.callStartedAt != forCallStartedAt) return
         serverSession = null
         session.endedAtMs = System.currentTimeMillis()
         serverExecutor.execute {
@@ -1091,6 +1156,7 @@ class CallDetectionForegroundService : Service() {
         const val EVENT_RISK_ESCALATED = "risk_escalated"
         const val EVENT_CALL_ENDED = "call_ended"
         const val CHUNK_DURATION_SECONDS = 15
+        const val MIN_FINAL_CHUNK_SECONDS = 2   // new audio a chunk cut at hang-up needs to be analysed
         const val DEBUG_CHUNK_INDEX = -99      // chunkIndex used by DEBUG_ANALYZE injections
         const val MAX_SINGLE_RECORDING_SECONDS = 120  // cap for open-ended debug recording (2 min)
         const val CALL_END_RETRY_MS = 2_000L   // retry interval when React context is unavailable
@@ -1109,5 +1175,6 @@ class CallDetectionForegroundService : Service() {
         const val SOURCE_SERVER = "server"
         const val SERVER_POLL_MS = 3_000L
         const val SERVER_POLL_AFTER_END_MS = 60_000L
+        const val MIN_UPLOAD_SPACING_MS = 8_500L   // backend TRANSCRIBE_MIN_CHUNK_INTERVAL_MS (8 s) plus margin
     }
 }

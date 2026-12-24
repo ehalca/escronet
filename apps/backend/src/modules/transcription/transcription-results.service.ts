@@ -195,13 +195,15 @@ export class TranscriptionResultsService
       }
 
       // Local testing only (CLASSIFIER_DEBUG_ALERTS): a confident classifier escalates too,
-      // once enough chunks of the call agree. One confident chunk is often a short reply
-      // with no red flag in it ("Bring the kids too." scored 0.985 in a family call).
+      // once a run of consecutive chunks agrees. One confident chunk is often a short reply
+      // with no red flag in it ("Bring the kids too." scored 0.985 in a family call), and in
+      // real calls those were followed by a low chunk; a scam keeps scoring high, though not
+      // always over the threshold ("Только на карте" 0.99, then "я возьму ручку" 0.92).
       if (
         this.cfg.debugClassifierAlerts &&
         job.classifier_score != null &&
-        job.classifier_score >= this.cfg.classifierShadowThreshold &&
-        (await this.classifierHits(job.session_id)) >= this.cfg.debugClassifierAlertChunks
+        job.classifier_score >= this.cfg.debugClassifierSupportThreshold &&
+        (await this.classifierRunAgrees(job.session_id, job.chunk_index))
       ) {
         await this.escalate(job.session_id, job.chunk_index, {
           category: CLASSIFIER_CATEGORY[job.classifier_category ?? ""] ?? "CLASSIFIER",
@@ -215,14 +217,29 @@ export class TranscriptionResultsService
     }
   }
 
-  /** Chunks of the session the classifier scored at or above the threshold, this one included. */
-  private async classifierHits(sessionId: string): Promise<number> {
-    const rows: Array<{ n: number }> = await this.db.query(
-      `SELECT count(*)::int AS n FROM transcription_jobs
+  /**
+   * True when the chunk sits in a run of consecutive chunks (by index, so chunks that finish
+   * out of order still count) at least debugClassifierAlertChunks long, every one scoring at
+   * or above the support threshold and one at or above the shadow threshold. A chunk without
+   * a score (silence, too short to classify) breaks the run.
+   */
+  private async classifierRunAgrees(sessionId: string, chunkIndex: number): Promise<boolean> {
+    const rows: Array<{ chunk_index: number; classifier_score: number }> = await this.db.query(
+      `SELECT chunk_index, classifier_score FROM transcription_jobs
        WHERE session_id = $1 AND classifier_score >= $2`,
-      [sessionId, this.cfg.classifierShadowThreshold],
+      [sessionId, this.cfg.debugClassifierSupportThreshold],
     );
-    return rows[0]?.n ?? 0;
+    const score = new Map(rows.map((r) => [r.chunk_index, Number(r.classifier_score)]));
+    if (!score.has(chunkIndex)) return false;
+    let first = chunkIndex;
+    let last = chunkIndex;
+    while (score.has(first - 1)) first--;
+    while (score.has(last + 1)) last++;
+    let strong = false;
+    for (let i = first; i <= last; i++) {
+      if ((score.get(i) ?? 0) >= this.cfg.classifierShadowThreshold) strong = true;
+    }
+    return strong && last - first + 1 >= this.cfg.debugClassifierAlertChunks;
   }
 
   /** Log suffix for the shadow classifier's verdict (score and category only, never text). */
