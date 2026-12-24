@@ -97,7 +97,10 @@ jobs:
 
       - name: Install dependencies
         if: steps.gate.outputs.yes == 'true'
-        run: pnpm install --frozen-lockfile
+        # The virtual-store-dir line in .npmrc is a Windows path for local dev.
+        run: |
+          sed -i '/virtual-store-dir/d' .npmrc
+          pnpm install --frozen-lockfile
 
       - name: Build shared types
         if: steps.gate.outputs.yes == 'true'

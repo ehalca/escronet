@@ -31,7 +31,10 @@ jobs:
           cache: pnpm
 
       - name: Install JS dependencies
-        run: pnpm install --frozen-lockfile
+        # The virtual-store-dir line in .npmrc is a Windows path for local dev.
+        run: |
+          sed -i.bak '/virtual-store-dir/d' .npmrc
+          pnpm install --frozen-lockfile
         working-directory: .
 
       - name: Generate Xcode project (if not committed)
@@ -95,7 +98,10 @@ jobs:
           working-directory: apps/mobile
 
       - name: Install JS dependencies
-        run: pnpm install --frozen-lockfile
+        # The virtual-store-dir line in .npmrc is a Windows path for local dev.
+        run: |
+          sed -i.bak '/virtual-store-dir/d' .npmrc
+          pnpm install --frozen-lockfile
         working-directory: .
 
       - name: Cache CocoaPods
