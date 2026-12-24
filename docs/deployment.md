@@ -178,6 +178,8 @@ docker compose -f prod-docker-compose.yml up -d
 
 ### Subsequent deploys
 
+> The planned replacement for Watchtower (fixed image tags, blue/green deploy with rollback, store-gated breaking changes) is described in [ci-cd.md](ci-cd.md).
+
 GitHub Actions builds and pushes new images on every merge to `main`. Watchtower polls Docker Hub every 30 seconds and automatically pulls and restarts containers tagged with `com.centurylinklabs.watchtower.enable=true`. No manual intervention required.
 
 To force an immediate update:

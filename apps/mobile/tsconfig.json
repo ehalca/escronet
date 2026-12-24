@@ -4,7 +4,18 @@
     "module": "esnext",
     "moduleResolution": "bundler",
     "jsx": "react-jsx",
-    "resolveJsonModule": true
+    "resolveJsonModule": true,
+    "paths": {
+      "react": [
+        "./node_modules/@types/react"
+      ],
+      "react/*": [
+        "./node_modules/@types/react/*"
+      ]
+    }
   },
-  "include": ["src", "nativewind-env.d.ts"]
+  "include": [
+    "src",
+    "nativewind-env.d.ts"
+  ]
 }

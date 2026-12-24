@@ -16,4 +16,7 @@
 
     <string name="notification_otp_warning">ALERTĂ FRAUDĂ</string>
     <string name="notification_otp_body">Ai primit un cod unic în timpul unui apel cu un număr necunoscut. NU îl comunica nimănui.</string>
+    <string name="scam_detected_title">APEL FRAUDULOS DETECTAT</string>
+    <string name="scam_detected_body">Apelantul cere un cod, o parolă sau datele cardului. NU comunica nimic. Închide apelul.</string>
+    <string name="scam_warning_dismiss">Am înțeles</string>
 </resources>

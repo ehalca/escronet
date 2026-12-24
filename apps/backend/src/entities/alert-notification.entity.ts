@@ -34,4 +34,12 @@ export class AlertNotification extends BaseEntity {
 
   @Column({ name: "seen_at", type: "timestamptz", nullable: true })
   seenAt!: Date | null;
+
+  /** This guardian moved it to Archived (by hand or by the auto-archive job). */
+  @Column({ name: "archived_at", type: "timestamptz", nullable: true })
+  archivedAt!: Date | null;
+
+  /** Last restore from Archived; the auto-archive age counts from here. */
+  @Column({ name: "unarchived_at", type: "timestamptz", nullable: true })
+  unarchivedAt!: Date | null;
 }

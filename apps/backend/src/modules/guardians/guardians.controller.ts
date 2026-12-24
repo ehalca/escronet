@@ -8,9 +8,10 @@ import {
   Param,
   ParseUUIDPipe,
   Patch,
+  Put,
 } from "@nestjs/common";
-import { UpdateLabelInputSchema } from "@escronet/shared";
-import type { UpdateLabelInput } from "@escronet/shared";
+import { UpdateGuardianSharingInputSchema, UpdateLabelInputSchema } from "@escronet/shared";
+import type { UpdateGuardianSharingInput, UpdateLabelInput } from "@escronet/shared";
 import { CurrentUser } from "../../common/current-user.decorator";
 import { ZodValidationPipe } from "../../common/zod-validation.pipe";
 import { GuardiansService } from "./guardians.service";
@@ -27,6 +28,20 @@ export class GuardiansController {
   @Get("guarding")
   listGuardedUsers(@CurrentUser() userId: string) {
     return this.guardiansService.listGuardedUsers(userId);
+  }
+
+  /** Excerpt sharing with guardians: a separate consent, off by default. */
+  @Get("sharing")
+  getSharing(@CurrentUser() userId: string) {
+    return this.guardiansService.getSharing(userId);
+  }
+
+  @Put("sharing")
+  updateSharing(
+    @CurrentUser() userId: string,
+    @Body(new ZodValidationPipe(UpdateGuardianSharingInputSchema)) body: UpdateGuardianSharingInput,
+  ) {
+    return this.guardiansService.updateSharing(userId, body);
   }
 
   @Patch(":id/label")

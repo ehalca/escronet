@@ -30,6 +30,21 @@ export const UpdateLabelInputSchema = z.object({
   label: z.string().min(1).max(100),
 });
 
+/**
+ * Whether guardians may see the transcript excerpt of the user's alerts. Separate from
+ * any other consent; off by default. Guardians always see risk level and category.
+ */
+export const GuardianSharingSettingsSchema = z.object({
+  shareExcerpts: z.boolean(),
+  consentAt: z.string().datetime().nullable(),
+});
+
+export const UpdateGuardianSharingInputSchema = z.object({
+  shareExcerpts: z.boolean(),
+});
+
+export type GuardianSharingSettings = z.infer<typeof GuardianSharingSettingsSchema>;
+export type UpdateGuardianSharingInput = z.infer<typeof UpdateGuardianSharingInputSchema>;
 export type GuardianRecord = z.infer<typeof GuardianRecordSchema>;
 export type ListGuardiansResponse = z.infer<typeof ListGuardiansResponseSchema>;
 export type GuardedUser = z.infer<typeof GuardedUserSchema>;

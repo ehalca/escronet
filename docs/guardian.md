@@ -91,7 +91,7 @@ Emitted by the Analyzer after each audio chunk is evaluated. The Guardian Servic
 | `category`          | Matched scam category, or `null`              |
 | `score`             | Classifier confidence (0.0 – 1.0)             |
 | `language`          | Detected language code, or `LANG_UNSUPPORTED` |
-| `transcriptSnippet` | Short transcript excerpt                      |
+| `transcriptSnippet` | The matched phrase ± 6 words, digits masked, ≤ 200 chars (`excerptAround()` in `scam-analyzer.ts` / `TranscriptAnalyzer.kt`) |
 | `chunkIndex`        | Sequence number within this call              |
 
 **Routing by risk level:**
@@ -141,6 +141,15 @@ OTP SMS detection during an active call (the primary implemented trigger) causes
 4. Guardian's `AlertsScreen` refreshes and shows the updated risk badge.
 
 The `● LIVE` badge and the risk level badge are displayed separately on the guardian's screen — risk level is always visible and updates instantly after a refresh.
+
+## Excerpt sharing (separate consent)
+
+Guardians always get the risk level and the category. They see the alert's `transcriptSnippet` only while the **protected user** has turned on "Share call excerpts with guardians" (Settings → Protection, `GuardianSharingConsentModal`). This is its own consent, separate from cloud transcription, and off by default, existing users included.
+
+- Stored on the user: `users.guardian_excerpts_enabled`, `users.guardian_excerpts_consent_at` (migration `GuardianExcerptConsent`).
+- API: `GET /api/v1/guardians/sharing` → `{ shareExcerpts, consentAt }`; `PUT /api/v1/guardians/sharing` with `{ shareExcerpts }`. Turning it on records the consent time.
+- Enforced in `AlertsService.listGuardianNotifications()`, when guardians **read** alerts: the snippet is `null` unless the protected user shares. So turning it off hides past excerpts too. Pushes never carried the snippet.
+- The excerpt is still stored with the alert and shown to the protected user.
 
 ## Open questions
 

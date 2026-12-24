@@ -23,6 +23,7 @@
     "noGuardingSub": "Asociază-te cu cineva ca guardian pentru a vedea alertele lor",
     "unknownUser": "Necunoscut",
     "durationSecs_one": "{{count}} sec",
+    "durationSecs_few": "{{count}} sec",
     "durationSecs_other": "{{count}} sec",
     "durationMinsAndSecs": "{{m}} min {{s}} sec",
     "durationHoursAndMins": "{{h}} oră {{m}} min",
@@ -34,7 +35,27 @@
     "riskHigh": "Risc Ridicat",
     "riskHighest": "Critic",
     "category": "Categorie",
-    "callerLabel": "Apelant"
+    "callerLabel": "Apelant",
+    "live": "● ÎN CURS",
+    "loadFailed": "⚠ Nu s-a putut încărca — atingeți pentru a reîncerca",
+    "justNow": "chiar acum",
+    "minutesAgo": "acum {{n}} min",
+    "hoursAgo": "acum {{n}} h",
+    "daysAgo": "acum {{n}} z",
+    "alertCount_one": "{{count}} alertă",
+    "alertCount_few": "{{count}} alerte",
+    "alertCount_other": "{{count}} de alerte",
+    "archived": "Arhivate",
+    "allArchived": "Toate alertele sunt arhivate",
+    "archiveHint": "Glisați spre stânga pentru a arhiva · apăsați lung pentru a selecta mai multe",
+    "swipeArchive": "Arhivează",
+    "swipeRestore": "Restabilește",
+    "selectedCount": "Selectate: {{n}}",
+    "selectAll": "Selectează tot",
+    "cancel": "Anulează",
+    "archiveAction": "Arhivează",
+    "restoreAction": "Restabilește",
+    "archiveError": "Alertele nu au putut fi actualizate. Încercați din nou."
   },
   "report": {
     "title": "Raportează acest apel",
@@ -58,7 +79,46 @@
     "sectionAccount": "Cont",
     "guardianSetup": "Configurare Guardian",
     "guardianSetupSubtitle": "Nominalizați un contact de încredere pentru a primi alerte",
-    "deviceId": "ID dispozitiv"
+    "deviceId": "ID dispozitiv",
+    "sectionAlerts": "Alerte",
+    "autoArchiveLabel": "Arhivare automată",
+    "autoArchiveSublabel": "Alertele încheiate trec în Arhivate după acest timp",
+    "autoArchive_1d": "1 zi",
+    "autoArchive_1w": "1 săptămână",
+    "autoArchive_1m": "1 lună",
+    "autoArchiveError": "Nu s-a putut salva. Încercați din nou."
+  },
+  "serverTranscription": {
+    "settingLabel": "Transcriere în cloud",
+    "settingSublabel": "Transcrierea și verificarea apelurilor pe serverul nostru: mai precisă și destul de rapidă pentru orice telefon",
+    "consentTitle": "Transcriere în cloud",
+    "consentIntro": "Cu transcrierea în cloud, Escronet trimite sunetul apelurilor dvs. către serverul său din Republica Moldova. Acolo este transcris în timp real cu un model de recunoaștere a vorbirii mai precis decât poate rula telefonul dvs., iar textul este verificat pentru fraude de regulile noastre de fraze și de un clasificator bazat pe IA de pe același server.",
+    "consentWhatSent": "Ce se trimite: partea dvs. a apelului, în fragmente de 15 secunde, numai în timpul apelurilor de la numere care nu sunt în contacte și numai după primele 30 de secunde. Poate fi inclusă și vocea celeilalte persoane, de exemplu pe difuzor.",
+    "consentDeleted": "Sunetul este trimis criptat și este șters imediat după transcriere. Nu se păstrează nici sunetul, nici transcrierea completă, iar sunetul nu este folosit în alt scop.",
+    "consentKept": "Dacă este detectată o înșelătorie, în alertă se păstrează doar tipul acesteia și câteva cuvinte din jurul frazei suspecte (cu cifrele ascunse). Guardienii dvs. văd aceste cuvinte doar dacă permiteți acest lucru în Setări.",
+    "consentOff": "Puteți dezactiva funcția oricând din Setări; sunetul care încă așteaptă transcrierea este șters imediat. Fără transcrierea în cloud, telefonul continuă să verifice singur apelurile.",
+    "privacyLink": "Politica de confidențialitate",
+    "consentController": "Operatorul datelor: {{operator}}. Temei legal: consimțământul dvs.",
+    "termsLink": "Termeni de utilizare",
+    "agree": "Sunt de acord și activez",
+    "cancel": "Anulează",
+    "promptTitle": "Detectare mai bună a înșelătoriilor pe acest telefon",
+    "promptBody": "Acest telefon este prea lent pentru a analiza apelurile în timp real, așa că avertizările pot întârzia sau pot lipsi. Puteți alege ca sunetul apelurilor să fie transcris pe serverul nostru. Dacă nu, telefonul continuă să verifice singur apelurile.",
+    "promptEnable": "Activează",
+    "promptNotNow": "Nu acum",
+    "updateError": "Setarea nu a putut fi actualizată. Verificați conexiunea și încercați din nou."
+  },
+  "guardianSharing": {
+    "settingLabel": "Trimite fragmente din apeluri guardienilor",
+    "settingSublabel": "Guardienii văd întotdeauna riscul și tipul fraudei. Cu această opțiune, văd și cuvintele care au declanșat alerta.",
+    "consentTitle": "Trimiteți fragmente din apeluri guardienilor?",
+    "consentIntro": "Când un apel pare o fraudă, guardienii dvs. primesc o alertă cu nivelul de risc și tipul fraudei. Dacă sunteți de acord, alerta le arată și fragmentul care a declanșat-o.",
+    "consentWhat": "Ce văd: câteva cuvinte din jurul frazei suspecte, cu cifrele ascunse. Fragmentul poate include ce a spus apelantul.",
+    "consentWho": "Cine îl vede: toți guardienii dvs., cei de acum și cei pe care îi adăugați mai târziu.",
+    "consentOff": "Puteți dezactiva oricând opțiunea aici. Atunci guardienii nu mai văd fragmentele, nici pe cele ale alertelor anterioare.",
+    "agree": "Sunt de acord",
+    "cancel": "Anulează",
+    "updateError": "Setarea nu a putut fi actualizată. Verificați conexiunea și încercați din nou."
   },
   "guardian": {
     "title": "Guardian",
@@ -75,10 +135,10 @@
     "scanHint": "Îndreptați spre un cod QR",
     "claimTitle": "Conectează Guardian",
     "codeLabel": "Cod",
-    "yourNameLabel": "Cum te vor vedea ei",
-    "yourNamePlaceholder": "ex. Telefonul mamei",
-    "theirNameLabel": "Numele guardianului (opțional)",
-    "theirNamePlaceholder": "ex. Maria",
+    "yourNameLabel": "Numele tău (îl va vedea persoana protejată)",
+    "yourNamePlaceholder": "ex. Andrei",
+    "theirNameLabel": "Numele persoanei pe care o protejezi (opțional)",
+    "theirNamePlaceholder": "ex. Mama",
     "confirmScan": "Conectează",
     "cancel": "Anulează",
     "save": "Salvează",
@@ -134,17 +194,18 @@
       "download": "Descarcă"
     },
     "hero": {
-      "headline": "Oprește Apelurile Frauduloase Înainte să Se Întâmple",
-      "subhead": "Escronet ascultă pe dispozitiv, transcrie în timp real și te alertează — pe tine și un guardian de încredere — în momentul în care un apel devine suspect.",
+      "headline": "Protejează-i pe cei dragi de apelurile frauduloase",
+      "subhead": "Cele mai multe victime ale escrocilor sunt persoane în vârstă. Escronet ascultă apelurile pe telefonul lor, îi avertizează imediat ce un apel devine suspect și te alertează pe tine, ca să poți suna și interveni.",
       "ctaAndroid": "Descarcă pe Android",
       "ctaAndroidBeta": "Beta Închisă",
-      "ctaIos": "Disponibil curând pe iOS"
+      "ctaIos": "Disponibil curând pe iOS",
+      "badgeCloudOptional": "Cloud opțional"
     },
     "features": {
       "title": "De ce Escronet?",
       "privacy": {
         "title": "Confidențialitate în Prim Plan",
-        "body": "Transcrierea și clasificarea AI se execută complet pe dispozitivul tău. Niciun audio, text sau date personale nu părăsesc vreodată telefonul."
+        "body": "Implicit, apelurile sunt analizate pe dispozitivul tău. Poți alege ca sunetul să fie transcris pe serverul nostru: mai precis și la timp chiar și pe telefoanele prea lente pentru analiza în timp real. Funcția este dezactivată până când o activezi, iar sunetul este șters imediat după transcriere."
       },
       "openSource": {
         "title": "Sursă Deschisă",
@@ -153,16 +214,76 @@
       "free": {
         "title": "Complet Gratuit",
         "body": "Fără abonamente, fără niveluri premium, fără colectare de date. Escronet este gratuit pentru că protejarea oamenilor nu ar trebui să aibă un preț."
+      },
+      "family": {
+        "title": "Protejează-i pe cei dragi",
+        "body": "Cele mai multe victime ale escrocilor sunt rude în vârstă. Leagă-ți telefonul de al lor și vei ști imediat ce un apel către ei devine suspect, cât timp încă are loc, ca să poți suna și interveni."
       }
     },
     "howItWorks": {
-      "title": "Cum Funcționează",
-      "step1Title": "Apel Detectat",
-      "step1Body": "Escronet detectează un apel primit de la un număr necunoscut și începe monitorizarea.",
-      "step2Title": "Transcriere pe Dispozitiv",
-      "step2Body": "Whisper rulează local pe telefonul tău, convertind vorbirea în text — nimic nu este trimis în cloud.",
-      "step3Title": "Alertă Imediată",
-      "step3Body": "Un clasificator ONNX evaluează transcriptul. Dacă pare a fi o fraudă, tu și guardianul tău sunteți alertați imediat."
+      "title": "Cum funcționează",
+      "subtitle": "De la primul sunet până la alerta de pe telefonul guardianului, în șase pași.",
+      "stepLabel": "Pasul {{n}}",
+      "privacyNote": "Sunetul se șterge imediat ce e transformat în text. Apelurile de la contactele tale nu sunt analizate niciodată.",
+      "steps": {
+        "s1": {
+          "title": "Sună un număr necunoscut",
+          "body": "Escronet intervine doar când numărul nu e în contactele tale. Apelurile de la oamenii pe care îi cunoști nu sunt atinse."
+        },
+        "s2": {
+          "title": "Ascultă în bucăți scurte",
+          "body": "După primele 30 de secunde, Escronet ascultă în bucăți de 15 secunde. Fiecare bucată se șterge imediat ce e transformată în text."
+        },
+        "s3": {
+          "title": "Vorbirea devine text",
+          "body": "Whisper transformă vorbirea în text direct pe telefonul tău. Dacă alegi, o face serverul nostru: mai precis și rapid chiar și pe telefoane mai vechi."
+        },
+        "s4": {
+          "title": "Textul e verificat pentru semne de fraudă",
+          "body": "Fiecare bucată e verificată pentru ce urmăresc escrocii: coduri SMS, datele cardului, parole, transferuri de bani și acces la distanță la telefon."
+        },
+        "s5": {
+          "title": "Ești avertizat în timpul apelului",
+          "body": "Peste apel apare un avertisment, chiar și pe ecranul blocat: nu comunica nimic, închide și sună tu la bancă."
+        },
+        "s6": {
+          "title": "Guardianul tău e alertat",
+          "body": "Guardianul tău — de obicei un fiu, o fiică sau un nepot care se pricepe la telefoane — primește imediat o notificare și te poate suna. Vede tipul fraudei, iar cuvintele care au declanșat alerta doar dacă îi permiți."
+        }
+      },
+      "scene": {
+        "unknownNumber": "Număr necunoscut",
+        "notInContacts": "Nu e în contacte",
+        "protectionOn": "Protecție activă",
+        "answer": "Răspunde",
+        "decline": "Respinge",
+        "listening": "Escronet ascultă",
+        "piece": "Bucata {{n}}",
+        "pieceLength": "15 secunde",
+        "deleted": "Sunet șters",
+        "onDevice": "Pe telefonul tău",
+        "onServer": "Pe serverul nostru, dacă alegi",
+        "transcriptBefore": "Da, tocmai a venit un mesaj.",
+        "transcriptPhrase": "Codul este 4 8 1 5",
+        "transcriptAfter": ", e corect?",
+        "category": "Cerere de cod SMS",
+        "risk": "Risc",
+        "riskHigh": "Ridicat",
+        "warningTitle": "APEL FRAUDULOS DETECTAT",
+        "warningBody": "Apelantul cere un cod, o parolă sau datele cardului. NU comunica nimic. Închide apelul.",
+        "warningButton": "Am înțeles",
+        "lockScreen": "Funcționează și pe ecranul blocat",
+        "guardianApp": "Escronet · acum",
+        "guardianTitle": "Posibil apel fraudulos către mama",
+        "guardianBody": "Cerere de cod SMS · apel în curs",
+        "guardianCall": "Sun-o",
+        "guardianExcerpt": "„…codul este ••••…”",
+        "checkCode": "Coduri SMS",
+        "checkCard": "Datele cardului",
+        "checkPassword": "Parole și PIN-uri",
+        "checkTransfer": "Transferuri de bani",
+        "checkRemote": "Acces la distanță"
+      }
     },
     "stats": {
       "title": "În Creștere Zilnică",
@@ -179,11 +300,11 @@
     "faq": {
       "title": "Întrebări Frecvente",
       "q1": "Cum detectează Escronet apelurile frauduloase?",
-      "a1": "Când vine un apel de la un număr necunoscut, Escronet înregistrează audio local și îl procesează printr-un model Whisper pe dispozitiv pentru a transcrie vorbirea în timp real. Transcriptul este evaluat de un clasificator ONNX antrenat pe tipare de fraudă. Dacă scorul depășește un prag de risc, primești o alertă locală imediată.",
+      "a1": "Când un apel de la un număr necunoscut durează mai mult de 30 de secunde, Escronet înregistrează partea ta a apelului și o transcrie cu un model Whisper pe telefon. Un analizor de cuvinte-cheie caută în transcriere fraze de fraudă, de exemplu cereri de coduri, parole sau numere de card. Dacă găsește una, primești imediat o alertă, iar guardienii tăi sunt notificați.",
       "q2": "Escronet trimite înregistrările apelurilor mele pe un server?",
-      "a2": "Nu. Toată procesarea audio are loc complet pe dispozitivul tău. Niciun audio, transcript sau date personale nu sunt vreodată încărcate pe vreun server. Singurul dat care ajunge la backend-ul nostru este un eveniment de risc anonimizat folosit pentru a notifica guardianul tău.",
+      "a2": "Nu implicit: sunetul este prelucrat pe telefonul tău. Poți activa Transcrierea în cloud pentru rezultate mai precise sau dacă telefonul tău este prea lent pentru a analiza apelurile în timp real. Atunci fragmente audio de 15 secunde sunt trimise criptat către serverul nostru, transcrise și șterse imediat. În orice caz, serverul nostru primește alerta: un hash al numărului apelantului, nivelul de risc și, dacă este detectată o fraudă, tipul ei și câteva cuvinte din jurul frazei suspecte, cu cifrele ascunse.",
       "q3": "Ce este un Guardian?",
-      "a3": "Un Guardian este un contact de încredere — un membru al familiei sau un prieten — care primește o notificare push ori de câte ori dispozitivul tău detectează un apel cu risc ridicat. Poate monitoriza alertele tale în timp real prin aplicația Escronet.",
+      "a3": "Un Guardian este cineva de încredere care se descurcă bine cu telefonul — de obicei un membru mai tânăr al familiei, cum ar fi un fiu, o fiică sau un nepot. Escrocii țintesc mai ales persoanele în vârstă, așa că guardianul primește o notificare push ori de câte ori un apel către tine pare cu risc ridicat și te poate suna imediat. Poate urmări alertele tale și în aplicația Escronet.",
       "q4": "Este Escronet disponibil pe iPhone?",
       "a4": "Suportul Android este complet disponibil acum. O versiune iOS axată pe funcțiile Guardian (primirea alertelor pentru persoanele pe care le protejezi) este în curs de dezvoltare activă.",
       "q5": "Este Escronet gratuit?",
@@ -191,7 +312,7 @@
       "q6": "Codul este open source?",
       "a6": "Da. Codul sursă complet este disponibil pe GitHub. Poți audita codul, deschide probleme sau contribui.",
       "q7": "Ce permisiuni are nevoie Escronet?",
-      "a7": "Pe Android: starea telefonului (pentru detectarea apelurilor), microfon (pentru transcrierea audio), contacte (pentru identificarea apelantilor necunoscuți) și SMS (pentru detectarea codurilor OTP trimise în timpul apelurilor). Toată procesarea rămâne pe dispozitiv.",
+      "a7": "Pe Android: starea telefonului (pentru a detecta apelurile), microfonul (pentru a transcrie sunetul), contactele (pentru a identifica apelanții necunoscuți) și SMS (pentru a detecta codurile OTP trimise în timpul apelurilor). Contactele și SMS-urile sunt citite doar pe telefon; sunetul îl părăsește doar dacă activezi Transcrierea în cloud.",
       "q8": "Cum configurez un Guardian?",
       "a8": "Mergi la Setări → Configurare Guardian și apasă 'Adaugă Guardian'. Distribuie codul QR generat contactului tău de încredere. Odată ce îl scanează cu aplicația Escronet, devine guardianul tău și va primi alerte pentru apelurile tale."
     },
@@ -215,25 +336,100 @@
       "tagline": "Protecție împotriva apelurilor frauduloase pe dispozitiv.",
       "github": "GitHub",
       "privacy": "Politică de confidențialitate",
-      "copyright": "© {{year}} Escronet. Sursă deschisă."
+      "copyright": "© {{year}} Escronet. Sursă deschisă.",
+      "terms": "Termeni de utilizare"
     },
     "install": {
-      "title": "Gata în 3 Pași",
-      "step": "Pasul",
-      "s1t": "Descarcă Aplicația",
-      "s1b": "Instalează Escronet din Google Play. Nu este nevoie de email sau parolă — dispozitivul tău este identitatea ta.",
-      "s2t": "Permite Permisiunile",
-      "s2b": "Acordă permisiunile necesare pentru protecție pe dispozitiv. Fiecare permisiune este folosită exclusiv pentru detectarea fraudelor — nimic altceva.",
-      "s2link": "Vezi exact ce solicităm și de ce →",
-      "s3t": "Ești Protejat",
-      "s3b": "Escronet rulează silențios în fundal în timpul apelurilor. Opțional, asociază un Guardian pentru ca un contact de încredere să fie alertat și el."
+      "title": "Gata de folosit în câteva minute",
+      "subtitle": "Instalează-l pe telefonul lor, leagă-l de al tău și vei vedea fiecare apel suspect în timp ce are loc.",
+      "stepLabel": "Pasul {{n}}",
+      "permissionsLink": "Vezi exact ce cerem și de ce →",
+      "steps": {
+        "s1": {
+          "title": "Instalează-l pe telefonul lor",
+          "body": "Instalează Escronet din Google Play pe telefonul persoanei pe care vrei să o protejezi (deocamdată în beta închisă). Fără e-mail și fără parolă: telefonul este identitatea."
+        },
+        "s2": {
+          "title": "Permite accesurile",
+          "body": "Telefon, contacte, microfon, SMS și notificări. Fiecare e folosit doar pentru a detecta apelurile frauduloase, iar Android le cere pe rând, așa că parcurgeți-le împreună."
+        },
+        "s3": {
+          "title": "Lasă avertismentele să apară peste apel",
+          "body": "Activează „Afișare peste alte aplicații”, ca avertismentul să apară deasupra ecranului de apel, chiar în timp ce vorbesc."
+        },
+        "s4": {
+          "title": "Leagă-ți telefonul",
+          "body": "Deschide Escronet pe telefonul tău și scanează codul QR de pe al lor. Acum ești guardianul lor. Și alți membri ai familiei pot deveni guardieni."
+        },
+        "s5": {
+          "title": "Urmărește alertele lor în direct",
+          "body": "Apelurile suspecte apar pe telefonul tău în timp ce au loc: nivelul de risc, tipul fraudei și cât durează apelul. Alerta se actualizează în direct pe parcursul apelului, de la Mediu până la Critic."
+        },
+        "s6": {
+          "title": "Intervino cu un apel",
+          "body": "Când riscul crește, sună-i. Cu apelul în așteptare activat, apelul tău intră cât escrocul e încă pe fir, iar o voce cunoscută e adesea tot ce trebuie ca să rupă presiunea."
+        },
+        "s7": {
+          "title": "Ei aleg ce se împarte",
+          "body": "Două lucruri rămân oprite până acceptă: fragmentele din apeluri pentru tine și transcrierea în cloud. Fiecare explică întâi exact ce se trimite și poate fi oprit oricând."
+        },
+        "s8": {
+          "title": "Ei sunt protejați, tu ești la curent",
+          "body": "Escronet rulează în fundal pe telefonul lor și intervine doar la apelurile de la numere necunoscute. Nu mai e nimic de făcut, nici pentru ei, nici pentru tine."
+        }
+      },
+      "scene": {
+        "install": "Instalează",
+        "installing": "Se instalează…",
+        "open": "Deschide",
+        "noEmail": "Fără e-mail",
+        "noPassword": "Fără parolă",
+        "deviceIdentity": "Telefonul tău este identitatea ta",
+        "permPhoneName": "Telefon",
+        "permPhoneAsk": "Permiți Escronet să inițieze și să gestioneze apeluri telefonice?",
+        "permContactsName": "Contacte",
+        "permContactsAsk": "Permiți Escronet să acceseze agenda?",
+        "permMicName": "Microfon",
+        "permMicAsk": "Permiți Escronet să înregistreze audio?",
+        "permSmsName": "SMS",
+        "permSmsAsk": "Permiți Escronet să trimită și să vadă mesaje SMS?",
+        "permNotificationsName": "Notificări",
+        "permNotificationsAsk": "Permiți Escronet să-ți trimită notificări?",
+        "allow": "Permite",
+        "deny": "Nu permite",
+        "allGranted": "Gata",
+        "settings": "Setări",
+        "overlayTitle": "Afișare peste alte aplicații",
+        "overlayRow": "Permite afișarea peste alte aplicații",
+        "overlayHint": "Permite avertismentului să apară deasupra ecranului de apel.",
+        "callScreen": "Apel în curs",
+        "guardianScanning": "Se așteaptă scanarea de către guardian…",
+        "guardianLinked": "Andrei este acum guardianul tău",
+        "guardianGetsAlerts": "Va fi alertat despre apelurile frauduloase",
+        "settingsTitle": "Setări",
+        "offByDefault": "Ambele sunt oprite până accepți.",
+        "readyCalls": "Numerele necunoscute sunt verificate",
+        "readyGuardian": "Guardianul tău e conectat",
+        "scannerDone": "Cod citit — se conectează…",
+        "theirPhone": "Telefonul mamei",
+        "yourPhone": "Telefonul tău",
+        "protectedName": "Mama",
+        "guardianName": "Andrei",
+        "guardianRole": "guardianul tău",
+        "now": "acum",
+        "twoDaysAgo": "acum 2 zile",
+        "calling": "Se apelează…",
+        "connected": "Conectat",
+        "callWaiting": "Apel în așteptare",
+        "callHint": "Apelul tău intră cât ea e încă pe fir cu escrocul."
+      }
     },
     "permissionsPage": {
       "title": "Permisiunile Aplicației",
       "subtitle": "Fiecare permisiune pe care o solicită Escronet are un singur scop: detectarea apelurilor frauduloase pe dispozitivul tău. Nicio permisiune nu este utilizată pentru publicitate, urmărire sau colectare de date.",
       "tabAndroid": "Android",
       "tabIos": "iOS",
-      "neverLeaves": "Toată captura audio și transcrierea rulează complet pe dispozitivul tău. Nimic nu este încărcat vreodată.",
+      "neverLeaves": "Captarea și transcrierea sunetului au loc pe dispozitivul tău. Sunetul este încărcat doar dacă activezi Transcrierea în cloud și este șters imediat după transcriere.",
       "androidIntro": "Aceste permisiuni permit Escronet să monitorizeze apelurile, să analizeze vorbirea local și să te alerteze pe tine și pe guardianism în timp real.",
       "iosIntro": "iOS restricționează accesul terților la apelurile telefonice active, astfel că aplicația iOS se concentrează pe funcționalitatea Guardian — primirea și revizuirea alertelor pentru persoanele pe care le protejezi.",
       "iosNote": "Interceptarea completă a apelurilor și transcrierea pe dispozitiv necesită Android. Dacă vrei să fii protejat (nu doar să acționezi ca guardian), este necesar un dispozitiv Android.",
@@ -247,8 +443,8 @@
         "p1privacy": "Niciun conținut al apelului nu este citit. Doar evenimentul apelului (început / terminat) este observat.",
         "p2name": "Microfon",
         "p2perm": "RECORD_AUDIO",
-        "p2why": "Captează audio în timpul apelului pentru a alimenta modelul de transcriere Whisper de pe dispozitiv în timp real.",
-        "p2privacy": "Audio-ul este procesat pe dispozitivul tău și eliminat imediat. Nu este niciodată stocat, transmis sau partajat.",
+        "p2why": "Captează partea ta a apelului pentru a o transcrie în timp real: pe dispozitiv sau pe serverul nostru, dacă ai activat Transcrierea în cloud.",
+        "p2privacy": "Implicit, sunetul este prelucrat pe dispozitiv și eliminat imediat. Cu Transcrierea în cloud activată, fragmente de 15 secunde sunt trimise criptat către serverul nostru, transcrise și șterse imediat. Sunetul nu este stocat niciodată.",
         "p3name": "Contacte",
         "p3perm": "READ_CONTACTS",
         "p3why": "Diferențiază apelurile de la contactele tale salvate (de încredere) față de numerele necunoscute (monitorizate pentru fraude).",
@@ -260,7 +456,7 @@
         "p5name": "Notificări",
         "p5perm": "POST_NOTIFICATIONS",
         "p5why": "Livrează alerte locale de fraudă pe ecranul tău și notificări push guardianului tău când este detectat un risc.",
-        "p5privacy": "Alertele pentru guardian conțin doar un nivel de risc și un marcaj de timp — fără audio, fără transcript, fără date personale.",
+        "p5privacy": "Alertele pentru guardieni conțin nivelul de risc și tipul fraudei. Cuvintele care au declanșat alerta (cu cifrele ascunse) sunt incluse doar dacă permiți. Niciodată sunet.",
         "p6name": "Serviciu în Fundal",
         "p6perm": "FOREGROUND_SERVICE",
         "p6why": "Menține serviciul de protecție activ în timpul unui apel pentru ca sistemul de operare să nu îl suspende la mijlocul analizei.",
@@ -270,7 +466,7 @@
         "p1name": "Notificări Push",
         "p1perm": "UserNotifications",
         "p1why": "Livrează alerte pe dispozitivul tău când cineva pe care îl protejezi primește un apel suspect.",
-        "p1privacy": "Notificările conțin doar un nivel de risc și un marcaj de timp — fără audio, fără transcript."
+        "p1privacy": "Alertele conțin nivelul de risc și tipul fraudei, plus cuvintele care au declanșat alerta, dacă persoana protejată permite. Niciodată sunet."
       }
     },
     "deleteAccount": {
@@ -294,27 +490,68 @@
       "back": "Înapoi la Pagina Principală"
     },
     "privacyPage": {
-      "title": "Politică de Confidențialitate",
-      "updated": "Ultima actualizare: iunie 2026",
-      "intro": "Escronet se angajează să îți protejeze confidențialitatea. Această politică explică ce date colectăm, cum le utilizăm și drepturile tale ca utilizator.",
-      "s1t": "Date pe care le Colectăm",
-      "s1b": "Când te înregistrezi, generăm un identificator anonim de dispozitiv și colectăm un token Firebase pentru notificări push. Nu este necesară nicio adresă de email sau parolă. Numerele de telefon ale apelanților sunt sincronizate pe dispozitivul tău pentru a identifica apelurile necunoscute. Dacă te asociezi cu un guardian, stocăm legătura dintre contul tău și al acestuia. Când un apel este clasificat ca suspect, stocăm un eveniment de risc anonimizat (doar nivelul de risc și marcajul de timp) pentru a notifica guardianul tău.",
-      "s2t": "Ce NU Colectăm",
-      "s2b": "Nu colectăm, nu stocăm și nu transmitem înregistrările audio ale apelurilor tale. Nu colectăm și nu stocăm transcrierile apelurilor. Toată captarea audio, transcrierea Whisper și clasificarea ONNX se execută complet pe dispozitivul tău și nu îl părăsesc niciodată.",
-      "s3t": "Cum Folosim Datele Tale",
-      "s3b": "Utilizăm datele tale exclusiv pentru a furniza serviciul: trimiterea de notificări push ție și guardianului tău când este detectat un apel suspect, sincronizarea datelor de reputație ale apelanților pe dispozitivul tău și menținerea relațiilor guardian–utilizator.",
-      "s4t": "Partajarea Datelor",
-      "s4b": "Nu vindem datele tale niciunui terț. Notificările despre evenimentele de risc sunt partajate cu guardianul tău doar dacă te-ai asociat explicit cu unul. Folosim Google Firebase pentru notificări push; Firebase procesează tokenurile de dispozitiv conform Politicii de confidențialitate Google.",
-      "s5t": "Păstrarea Datelor",
-      "s5b": "Datele despre alerte sunt păstrate timp de 12 luni de la creare. Datele contului și relațiile cu guardienii sunt păstrate până când îți ștergi contul. Poți solicita ștergerea tuturor datelor tale oricând contactându-ne.",
-      "s6t": "Drepturile Tale (GDPR)",
-      "s6b": "Dacă ești localizat în Uniunea Europeană, ai dreptul de a accesa, corecta, șterge sau exporta datele tale personale; de a restricționa sau obiecta la prelucrare; și de a depune o plângere la autoritatea națională de protecție a datelor. Pentru a exercita oricare dintre aceste drepturi, contactează-ne la adresa de mai jos.",
-      "s7t": "Permisiuni Android",
-      "s7b": "Aplicația solicită următoarele permisiuni: Starea telefonului — pentru detectarea apelurilor primite; Microfon — pentru transcrierea audio locală (niciun audio nu părăsește dispozitivul tău); Contacte — pentru identificarea apelanților necunoscuți; SMS — pentru detectarea codurilor OTP trimise în timpul apelurilor; Notificări — pentru alertarea ta și a guardianului.",
-      "s8t": "Securitate",
-      "s8b": "Toate datele în tranzit între aplicație și serverele noastre sunt criptate folosind TLS 1.2 sau mai recent. Respectăm standardele industriei pentru securizarea datelor stocate.",
-      "s9t": "Contact",
-      "s9b": "Pentru întrebări despre confidențialitate sau solicitări de ștergere a datelor, contactează-ne la: privacy@escronet.com"
+      "title": "Politică de confidențialitate",
+      "updated": "Ultima actualizare: decembrie 2026",
+      "intro": "Această politică explică ce date prelucrează Escronet, de ce, unde, cât timp le păstrăm și ce drepturi ai. Escronet este gândit să analizeze apelurile pe telefonul tău, dar unele date ajung totuși pe serverul nostru. Pagina aceasta le enumeră pe toate.",
+      "s1t": "Cine suntem",
+      "s1b": "Escronet este operat de {{operator}}, persoană fizică, care este operatorul datelor cu caracter personal descrise aici. Contact: {{privacyEmail}}.",
+      "s2t": "Ce rămâne pe telefonul tău",
+      "s2b": "Când primești un apel de la un număr care nu este în contactele tale și apelul durează mai mult de 30 de secunde, aplicația înregistrează partea ta a apelului prin microfon și o transcrie cu un model de recunoaștere a vorbirii (Whisper) care rulează pe telefon. Apoi un analizor de cuvinte-cheie caută fraze tipice de fraudă, de exemplu cererea unui cod sau a numărului cardului.\nImplicit, sunetul și transcrierea nu părăsesc niciodată telefonul, iar fiecare fragment audio este șters imediat după analiză. Lista de contacte este citită doar pe telefon. SMS-urile primite în timpul unui apel monitorizat sunt verificate pe telefon pentru coduri unice; ele nu sunt stocate și nu sunt trimise nicăieri.",
+      "s3t": "Transcriere în cloud (opțională)",
+      "s3b": "Poți activa Transcrierea în cloud din Setări. Serverul nostru transcrie apelurile cu un model de recunoaștere a vorbirii mai precis decât poate rula un telefon și ține pasul în timp real chiar și acolo unde telefonul nu reușește; aplicația o sugerează pe telefoanele prea lente pentru a transcrie singure apelurile. Funcția este dezactivată până când o activezi tu, iar aplicația îți cere mai întâi acordul. Dacă nu o activezi, aplicația continuă să analizeze apelurile pe telefon.\nCând este activată: în timpul apelurilor de la numere care nu sunt în contacte, după primele 30 de secunde, aplicația trimite partea ta a apelului către serverul nostru din Republica Moldova, în fragmente audio de 15 secunde, criptat (HTTPS). Microfonul captează ce se aude în jurul telefonului, așa că poate fi inclusă și vocea celeilalte persoane, de exemplu pe difuzor.\nPe server, fiecare fragment este transcris, textul este verificat pentru fraze de fraudă și de un clasificator de text bazat pe IA care rulează pe același server, apoi sunetul este șters: de obicei în câteva secunde și cel mult în câteva minute dacă prelucrarea eșuează. Transcrierile nu sunt stocate. Nu folosim sunetul pentru a identifica cine vorbește, pentru a antrena modele sau în alt scop.\nClasificatorul citește doar textul. Este în testare: nu declanșează alerte, iar noi păstrăm doar scorul lui și tipul de fraudă pe care îl sugerează, fără niciun text, în evidența de prelucrare a apelului timp de 24 de ore, apoi doar ca numărători zilnice anonime.\nDacă este găsită o frază de fraudă, păstrăm doar ce păstrează și o detectare pe telefon: tipul fraudei și câteva cuvinte din jurul frazei suspecte, cu cifrele ascunse, salvate în alertă (vezi mai jos).\nTemei legal: consimțământul tău explicit (art. 6 alin. (1) lit. a) și art. 9 alin. (2) lit. a) din GDPR) și, pentru cealaltă persoană din apel, interesul nostru legitim de a preveni frauda (art. 6 alin. (1) lit. f)). Îți poți retrage consimțământul oricând, dezactivând setarea; sunetul care încă așteaptă prelucrarea este șters imediat. Înregistrăm când ți-ai dat acordul și pentru ce versiune a textului.",
+      "s4t": "Ce date ajung pe serverul nostru",
+      "s4b": "Contul: un identificator anonim creat pe telefon, un ID de utilizator Firebase și un token pentru notificări push. Nu îți cerem numele, emailul sau o parolă.\nAlerte: pentru fiecare apel de la un număr necunoscut care durează mai mult de 30 de secunde, o alertă cu un hash unidirecțional al numărului apelantului (nu numărul în sine), ora de început și durata apelului și nivelul de risc. Dacă este detectată o fraudă, și tipul fraudei, un scor și cuvintele din transcriere din jurul frazei care a declanșat alerta (cel mult șase cuvinte de fiecare parte), cu cifrele ascunse.\nGuardieni: dacă te asociezi cu un guardian, legătura dintre conturile voastre.\nRaportări: dacă raportezi un apel, tipul de fraudă raportat.\nSetări și viteza telefonului: dacă Transcrierea în cloud este activată, când ți-ai dat acordul și pentru ce versiune, precum și clasa de viteză a telefonului (măsurată pe telefon, pentru a decide dacă îți sugerăm Transcrierea în cloud).\nÎn sens invers, aplicația descarcă o listă de numere de telefon cunoscute ca fiind folosite de escroci.",
+      "s5t": "Guardieni",
+      "s5b": "Dacă te asociezi cu un guardian, acesta primește o notificare pentru fiecare alertă de pe telefonul tău, cu nivelul de risc și tipul fraudei. Fragmentul din transcriere îl vede doar dacă activezi „Trimite fragmente din apeluri guardienilor” în Setări. Acesta este un consimțământ separat, dezactivat până când îl activezi; dacă îl dezactivezi, guardienii nu mai văd fragmentele, nici pe cele ale alertelor anterioare. Asocierea necesită un cod pe care îl transmiți chiar tu, iar un guardian poate fi eliminat oricând din aplicație. Guardienii nu primesc niciodată sunet.",
+      "s6t": "Cum folosim datele tale",
+      "s6b": "Doar pentru a furniza serviciul: pentru a detecta fraudele, pentru a te alerta pe tine și pe guardienii tăi și pentru a menține la zi lista de numere frauduloase. Temeiurile legale sunt: furnizarea serviciului pe care l-ai cerut (art. 6 alin. (1) lit. b) din GDPR), consimțământul tău pentru Transcrierea în cloud și pentru trimiterea fragmentelor către guardieni și interesul nostru legitim de a preveni frauda, pentru datele persoanelor care te sună. Nu vindem date, nu afișăm reclame și nu te urmărim.",
+      "s7t": "Furnizori de servicii",
+      "s7b": "Google Firebase (Google) pentru autentificare și notificări push. Google prelucrează acești identificatori conform propriilor termeni; transferurile către SUA sunt acoperite de Cadrul UE–SUA privind protecția datelor. Serverul și baza de date sunt administrate de noi în Republica Moldova. Nimeni altcineva nu primește datele tale.",
+      "s8t": "Cât timp păstrăm datele",
+      "s8b": "Sunetul pentru Transcrierea în cloud: șters imediat după transcriere (secunde; cel mult câteva minute dacă prelucrarea eșuează). Transcrierile: nu sunt stocate niciodată pe server. Scorurile clasificatorului: 24 de ore în evidența de prelucrare a apelului, apoi doar numărători zilnice anonime.\nAlertele și raportările: șterse automat la 12 luni după apel.\nContul, legăturile cu guardienii și setările: până când îți ștergi contul. Ștergerea contului, din aplicație sau de pe site, șterge și alertele tale.",
+      "s9t": "Drepturile tale",
+      "s9b": "Ai dreptul de acces, de rectificare, de ștergere și de portabilitate a datelor, dreptul de a restricționa prelucrarea sau de a te opune ei și dreptul de a-ți retrage oricând consimțământul (fără a afecta prelucrarea făcută înainte). Poți depune o plângere la o autoritate de protecție a datelor: în România ANSPDCP (dataprotection.ro), în Republica Moldova Centrul Național pentru Protecția Datelor cu Caracter Personal (datepersonale.md). Pentru a-ți exercita drepturile, scrie-ne la {{privacyEmail}}.",
+      "s10t": "Permisiuni Android",
+      "s10b": "Starea telefonului: pentru a detecta apelurile primite.\nMicrofon: pentru a transcrie partea ta a apelurilor de la numere necunoscute, pe telefon sau pe serverul nostru, dacă ai activat Transcrierea în cloud.\nContacte: pentru a deosebi contactele salvate de numerele necunoscute; citite doar pe telefon.\nSMS: pentru a te avertiza dacă primești un cod unic în timpul unui apel monitorizat; verificate doar pe telefon.\nNotificări: pentru a te alerta pe tine și pe guardienii tăi.",
+      "s11t": "Securitate",
+      "s11b": "Tot traficul dintre aplicație și serverul nostru este criptat cu TLS (HTTPS). Sunetul pentru Transcrierea în cloud este păstrat doar până la transcriere și nu este scris niciodată în fișiere de jurnal. Accesul la server este restricționat.",
+      "s12t": "Modificări ale acestei politici",
+      "s12b": "Data de sus arată versiunea curentă. Dacă schimbăm modul în care Transcrierea în cloud prelucrează datele tale, aplicația îți cere din nou acordul înainte de a trimite vreun sunet.",
+      "s13t": "Contact",
+      "s13b": "Pentru întrebări despre confidențialitate sau cereri de ștergere, scrie-ne la {{privacyEmail}}."
+    },
+    "termsPage": {
+      "title": "Termeni de utilizare",
+      "updated": "Ultima actualizare: decembrie 2026",
+      "intro": "Acești termeni se aplică aplicației și site-ului Escronet, operate de {{operator}}. Folosind aplicația, ești de acord cu ei. Modul în care prelucrăm datele tale este descris în Politica de confidențialitate.",
+      "t1t": "Ce face Escronet",
+      "t1b": "Escronet este o aplicație gratuită care te ajută să recunoști apelurile frauduloase. În timpul apelurilor de la numere care nu sunt în contacte, transcrie partea ta a apelului și caută fraze tipice de fraudă. Dacă găsește una, te avertizează pe tine și, dacă i-ai configurat, pe guardienii tăi.",
+      "t2t": "Nicio garanție",
+      "t2b": "Detectarea este automată și poate greși: poate rata o fraudă și poate semnala un apel normal. Escronet este un instrument de avertizare, nu o garanție. Indiferent ce arată aplicația, nu comunica niciodată coduri, parole sau datele cardului cuiva care te sună.",
+      "t3t": "Transcriere pe telefon și în cloud",
+      "t3b": "Implicit, apelurile sunt analizate pe telefon. Poți activa Transcrierea în cloud, care trimite sunetul către serverul nostru pentru o transcriere mai precisă și este gândită mai ales pentru telefoanele prea lente pentru a o face singure; ea necesită acordul tău și o poți dezactiva oricând. Uneori Transcrierea în cloud poate fi indisponibilă; atunci aplicația analizează apelurile pe telefon.",
+      "t4t": "Înregistrarea apelurilor",
+      "t4b": "Aplicația înregistrează doar partea ta a apelurilor de la numere necunoscute, prin microfonul telefonului, și doar pentru a detecta fraude. Poate fi captată și vocea celeilalte persoane, de exemplu pe difuzor. Folosește aplicația cu respectarea legii din țara în care locuiești.",
+      "t5t": "Guardieni și telefoanele altor persoane",
+      "t5b": "Asociază-te doar cu persoane în care ai încredere: guardienii îți văd alertele și, dacă permiți, fragmentele din transcriere. Nu instala și nu configura Escronet pe telefonul altcuiva pentru a-l supraveghea. Persoana care folosește telefonul trebuie să știe de aplicație și să fie de acord, inclusiv cu Transcrierea în cloud și cu trimiterea fragmentelor.",
+      "t6t": "Utilizare acceptabilă",
+      "t6b": "Nu folosi serviciul în mod abuziv: nu supraîncărca și nu ataca serverul nostru, nu trimite raportări false și nu folosi aplicația pentru a supraveghea oameni fără știrea lor. Putem suspenda conturile care fac asta.",
+      "t7t": "Disponibilitate",
+      "t7b": "Escronet este gratuit și este oferit ca atare. Putem modifica funcțiile sau putem opri serviciul. Încercăm să-l menținem funcțional, dar nu promitem că va fi mereu disponibil sau fără erori.",
+      "t8t": "Răspundere",
+      "t8b": "În măsura permisă de lege, nu răspundem pentru pierderi cauzate de o fraudă pe care aplicația nu a detectat-o sau de o alertă falsă. Nimic din acești termeni nu îți limitează drepturile prevăzute de legislația privind protecția consumatorilor.",
+      "t9t": "Sursă deschisă",
+      "t9b": "Codul sursă al Escronet este publicat pe GitHub, astfel încât poți verifica cum funcționează.",
+      "t10t": "Modificări și contact",
+      "t10b": "Putem actualiza acești termeni; data de sus arată versiunea curentă. Dacă o modificare afectează Transcrierea în cloud, aplicația îți cere din nou acordul. Întrebări: {{privacyEmail}}."
+    }
+  },
+  "permissions": {
+    "microphone": {
+      "title": "Permisiune microfon",
+      "message": "Escronet ascultă partea ta a unui apel de la un număr necunoscut pentru a detecta fraze de fraudă, de exemplu când ți se cere un cod sau numărul cardului. Implicit, asta se întâmplă pe telefon, iar sunetul nu îl părăsește.",
+      "allow": "Permite",
+      "deny": "Refuză"
     }
   }
 }

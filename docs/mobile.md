@@ -58,7 +58,7 @@ Keeps on-device data in sync with the backend.
 
 - Periodically fetch scam-number delta updates from `GET /scam-numbers/delta` and upsert into the local hash store.
 - Trigger a sync on app foreground if the last sync exceeds a staleness threshold.
-- Receive and apply ONNX classifier model updates.
+- Receive and apply detection model updates (planned; the Whisper model currently ships in the APK, and transcript analysis is keyword-based).
 - Persist `lastSyncAt` to survive app restarts.
 
 ---
@@ -67,20 +67,35 @@ Keeps on-device data in sync with the backend.
 
 The following interfaces are consumed by JS/TS orchestration logic. Platform implementations must satisfy these contracts exactly — name and signature are shared across platforms.
 
-**CallMonitorModule**
+> **Android:** in-call audio capture, transcription and scam analysis run entirely in Kotlin inside `CallDetectionForegroundService`, with no JS bridge. JS only receives the resulting events (`call_threshold_reached`, `risk_escalated`, `call_ended`). Don't add a JS audio loop: it won't run while the app is backgrounded. See [android.md](android.md#audio-analysis-pipeline).
+>
+> `CallMonitorModule` and `WhisperModule` below are kept as typed placeholders in `src/native/modules.ts` but have no Android implementation. `ClassifierModule` was removed.
+
+**AnalyzerControl** (Android)
+
+- `setEnabled(enabled)` — turn call monitoring on or off. Stored in SharedPreferences, read by the service and boot receiver.
+- `setServerTranscription(enabled)` / `isServerTranscriptionEnabled()` — native mirror of the cloud transcription opt-in, read at each call's 30 s threshold. Only `services/serverTranscriptionService.ts` writes it, after the backend confirms; see [server-transcription.md](server-transcription.md).
+
+**PhoneStateModule** (Android)
+
+- `isCallActive()` → `true` if telephony state is not IDLE.
+- `consumePendingCallEnd()` → reads and clears the `call_end_pending` flag. `true` means a monitored call ended without `call_ended` reaching JS. Used by `recoverMissedCallEnd()` in `callEventService.ts`. See [android.md](android.md#delivering-call_ended-to-js).
+
+**DevicePerformance** (Android)
+
+- `getDevicePerformance()` → stored Whisper speed benchmark result `{ tier, rtf, modelId, measuredAt, fresh, cached }`, or `null`.
+- `runBenchmark(force)` → runs the benchmark unless a fresh result is stored (same model, under 30 days), or always with `force`. Rejects with `CALL_ACTIVE`, `POWER_SAVE`, `BUSY` or `FAILED`. Called by `services/devicePerformanceService.ts`; see [server-transcription.md](server-transcription.md#device-performance-tiers).
+
+**CallMonitorModule** (not implemented)
 
 - `startCallSession(callId)` — begin audio capture for the given call.
 - `stopCallSession(callId)` — end capture and release resources.
 - `readAudioChunk(callId, seconds)` → file path of WAV chunk.
 
-**WhisperModule**
+**WhisperModule** (not implemented, see above)
 
 - `prewarm()` — load the Whisper model off the main thread.
 - `transcribe(audioChunkPath)` → transcript string.
-
-**ClassifierModule**
-
-- `classifyTranscript(transcript)` → `{ label: "scam" | "legit", score: number, modelVersion: string }`.
 
 **EventReportingModule**
 
@@ -99,7 +114,7 @@ Both Android and iOS implementations follow these conventions so that the codeba
 **Naming:**
 
 - Component names map directly to the architecture names: `CallDetectionService`, `CallAnalyzer`, `GuardianService`, `MigrationService`.
-- Native module class names match the interface names above: `CallMonitorModule`, `WhisperModule`, `ClassifierModule`.
+- Native module class names match the interface names above: `AnalyzerControl`, `PhoneStateModule`, `DevicePerformance`, `CallMonitorModule`, `WhisperModule`.
 - Notification channel identifiers are shared constants: `call_monitoring`, `call_alerts`.
 - Risk level identifiers are uppercase string constants: `NONE`, `LOWER`, `LOW`, `MEDIUM`, `HIGH`, `HIGHEST`.
 

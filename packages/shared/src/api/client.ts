@@ -3,10 +3,18 @@ import {
   CreateAlertResponseSchema,
   ListMyAlertsResponseSchema,
   ListAlertNotificationsResponseSchema,
+  ArchiveAlertsResponseSchema,
+  AlertArchiveSettingsSchema,
 } from "../schemas/alert.schema";
 import { CallerCheckInputSchema, CallerCheckResultSchema, PublicStatsSchema } from "../schemas/stats.schema";
 import type { CallerCheckInput } from "../schemas/stats.schema";
-import type { CreateAlertInput, UpdateAlertStatusInput, UpdateAlertRiskInput } from "../schemas/alert.schema";
+import type {
+  CreateAlertInput,
+  UpdateAlertStatusInput,
+  UpdateAlertRiskInput,
+  ArchiveAlertsInput,
+  AlertArchiveSettings,
+} from "../schemas/alert.schema";
 import { AuthResponseSchema } from "../schemas/auth.schema";
 import type { RegisterDeviceInput } from "../schemas/auth.schema";
 import { CallerDeltaRecordSchema } from "../schemas/caller.schema";
@@ -18,10 +26,22 @@ import {
 } from "../schemas/guardian-link.schema";
 import type { ClaimGuardianLinkInput } from "../schemas/guardian-link.schema";
 import {
+  GuardianSharingSettingsSchema,
   ListGuardiansResponseSchema,
   ListGuardedUsersResponseSchema,
 } from "../schemas/guardian.schema";
+import type { UpdateGuardianSharingInput } from "../schemas/guardian.schema";
 import { CreateReportResponseSchema } from "../schemas/report.schema";
+import {
+  OpenTranscriptionSessionResponseSchema,
+  ServerTranscriptionSettingsSchema,
+  TranscriptionSessionStateSchema,
+} from "../schemas/transcription.schema";
+import type {
+  OpenTranscriptionSessionInput,
+  UpdateDevicePerformanceInput,
+  UpdateServerTranscriptionInput,
+} from "../schemas/transcription.schema";
 import type { CreateReportInput } from "../schemas/report.schema";
 
 const PingResponseSchema = z.object({
@@ -142,6 +162,11 @@ export function createApiClient(
         call(baseUrl, "PATCH", `/guardians/${id}/label`, z.void(), t, { ...opts, body: { label } }),
       remove: (id: string, opts?: Pick<CallOpts, "version">) =>
         call(baseUrl, "DELETE", `/guardians/${id}`, z.void(), t, opts),
+      /** Whether guardians see alert excerpts (separate consent, off by default). */
+      getSharing: (opts?: Pick<CallOpts, "version">) =>
+        call(baseUrl, "GET", "/guardians/sharing", GuardianSharingSettingsSchema, t, opts),
+      updateSharing: (body: UpdateGuardianSharingInput, opts?: Pick<CallOpts, "version">) =>
+        call(baseUrl, "PUT", "/guardians/sharing", GuardianSharingSettingsSchema, t, { ...opts, body }),
     },
     account: {
       me: (opts?: Pick<CallOpts, "version">) =>
@@ -166,10 +191,36 @@ export function createApiClient(
         call(baseUrl, "PATCH", `/alerts/${id}/status`, z.void(), t, { ...opts, body }),
       updateRisk: (id: string, body: UpdateAlertRiskInput, opts?: Pick<CallOpts, "version">) =>
         call(baseUrl, "PATCH", `/alerts/${id}/risk`, z.void(), t, { ...opts, body }),
+      /** Archive or restore own alerts (ids of alerts). */
+      archive: (body: ArchiveAlertsInput, opts?: Pick<CallOpts, "version">) =>
+        call(baseUrl, "POST", "/alerts/archive", ArchiveAlertsResponseSchema, t, { ...opts, body }),
+      /** Archive or restore guardian notifications (ids of notifications). */
+      archiveNotifications: (body: ArchiveAlertsInput, opts?: Pick<CallOpts, "version">) =>
+        call(baseUrl, "POST", "/alerts/notifications/archive", ArchiveAlertsResponseSchema, t, { ...opts, body }),
+      getArchiveSettings: (opts?: Pick<CallOpts, "version">) =>
+        call(baseUrl, "GET", "/alerts/archive-settings", AlertArchiveSettingsSchema, t, opts),
+      updateArchiveSettings: (body: AlertArchiveSettings, opts?: Pick<CallOpts, "version">) =>
+        call(baseUrl, "PUT", "/alerts/archive-settings", AlertArchiveSettingsSchema, t, { ...opts, body }),
     },
     reports: {
       create: (body: CreateReportInput, opts?: Pick<CallOpts, "version">) =>
         call(baseUrl, "POST", "/reports", CreateReportResponseSchema, t, { ...opts, body }),
+    },
+    // Server-side transcription (docs/server-transcription.md). The chunk upload is
+    // multipart and made by the Android service directly, so it is not exposed here.
+    transcription: {
+      getSettings: (opts?: Pick<CallOpts, "version">) =>
+        call(baseUrl, "GET", "/account/server-transcription", ServerTranscriptionSettingsSchema, t, opts),
+      updateSettings: (body: UpdateServerTranscriptionInput, opts?: Pick<CallOpts, "version">) =>
+        call(baseUrl, "PUT", "/account/server-transcription", ServerTranscriptionSettingsSchema, t, { ...opts, body }),
+      reportDevicePerformance: (body: UpdateDevicePerformanceInput, opts?: Pick<CallOpts, "version">) =>
+        call(baseUrl, "PUT", "/account/device-performance", z.void(), t, { ...opts, body }),
+      openSession: (body: OpenTranscriptionSessionInput, opts?: Pick<CallOpts, "version">) =>
+        call(baseUrl, "POST", "/transcription/sessions", OpenTranscriptionSessionResponseSchema, t, { ...opts, body }),
+      getSession: (id: string, opts?: Pick<CallOpts, "version">) =>
+        call(baseUrl, "GET", `/transcription/sessions/${id}`, TranscriptionSessionStateSchema, t, opts),
+      endSession: (id: string, opts?: Pick<CallOpts, "version">) =>
+        call(baseUrl, "POST", `/transcription/sessions/${id}/end`, z.void(), t, opts),
     },
   };
 }

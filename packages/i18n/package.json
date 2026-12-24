@@ -15,6 +15,7 @@
   },
   "scripts": {
     "typecheck": "tsc --noEmit",
-    "lint": "echo \"No lint configured\""
+    "lint": "echo \"No lint configured\"",
+    "check:locales": "node scripts/check-locales.mjs"
   }
 }

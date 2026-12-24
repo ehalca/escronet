@@ -6,7 +6,8 @@
     "dev": "next dev --webpack -p 3011",
     "build": "next build --webpack",
     "start": "next start",
-    "lint": "eslint"
+    "lint": "eslint",
+    "typecheck": "tsc --noEmit"
   },
   "dependencies": {
     "@escronet/i18n": "workspace:*",

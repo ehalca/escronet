@@ -10,7 +10,7 @@ A call is assigned exactly one risk level at any point in time. The level can on
 | 1 | **LOWER** | Caller is not in contacts. Analysis pipeline begins. |
 | 2 | **LOW** | Call has structural scam indicators (duration, crowd signal). |
 | 3 | **MEDIUM** | Number appears in unverified community reports. |
-| 4 | **HIGH** | Number is verified as scam and/or on-device classifier confirms scam topic. |
+| 4 | **HIGH** | Number is verified as scam and/or on-device transcript analysis detects a scam topic. |
 | 5 | **HIGHEST** | HIGH confirmed and designated contact has been notified. |
 
 ---
@@ -42,7 +42,7 @@ A call is assigned exactly one risk level at any point in time. The level can on
 ### System response
 - Call detection service starts the duration timer.
 - At 7 seconds after the call is answered, a local notification is shown: "Unknown caller — not in your contacts".
-- Detection pipeline is queued for prewarm (Whisper model load begins in background).
+- (Planned) Whisper model prewarm. Currently the model loads when the audio loop starts at the 30s threshold.
 
 ### Data sources
 - Device contact list (absence of match).
@@ -64,8 +64,8 @@ Requires: all conditions from LOWER, plus at least one of the following signals.
 - **Crowd signal**: The caller's hashed number exists in the local `scam_numbers` SQLite table with a `report_count` above a minimum threshold, meaning other users of the system have also received calls from this number and not recognised it as a contact.
 
 ### System response
-- Detection pipeline activates: audio chunk loop begins (Whisper transcription + ONNX classifier per chunk).
-- If duration signal triggered: start the Whisper/ONNX analysis loop.
+- Detection pipeline activates: the Kotlin audio loop begins (15s chunks → Whisper transcription → `TranscriptAnalyzer` keyword match). See [android.md](android.md#audio-analysis-pipeline).
+- Currently started by the duration signal only (`GUARDIAN_THRESHOLD_SECONDS = 30`).
 - User may see a persistent in-call notification indicating the call is being analysed.
 
 ### Data sources
@@ -114,20 +114,20 @@ Requires: all conditions from MEDIUM, plus at least one of the following signals
 
 ### Triggering conditions (signals)
 - **Verified report signal**: The caller's hashed number exists in the backend `scam_reports` table with status `VERIFIED` — confirmed as a scam number by moderation or automated verification pipeline.
-- **Classifier signal**: The on-device ONNX classifier has analysed a transcript chunk and returned `label = "scam"` with `score >= HIGH_CLASSIFIER_THRESHOLD`. Suggested starting threshold: `0.75` (configurable via settings).
+- **Transcript signal**: On-device analysis of a transcript chunk flags a scam topic. Currently `TranscriptAnalyzer` (keyword/regex, EN/RO/RU): any match gives `score = 1.0`, and the service emits `risk_escalated` with `riskLevel = high`. Only the user's side of the call is transcribed. A future ML classifier would apply `score >= HIGH_CLASSIFIER_THRESHOLD` (proposed `0.75`).
 
 ### System response
 - High-priority local notification fires immediately: "Scam call detected".
 - Detection pipeline may continue running to gather further evidence.
-- Alert payload is uploaded to the backend (`POST /alerts`) containing: call ID, classifier score, transcript preview, timestamp.
+- Alert is created or escalated on the backend (`POST /alerts` or `PATCH /alerts/:id/risk`). The event carries `category`, `score` and `transcriptSnippet`, but JS doesn't forward them yet.
 - Score and transcript preview are stored in `scam_alerts` table.
 
 ### Data sources
 - Backend `scam_reports` table (`status = VERIFIED`), synced to device.
-- On-device ONNX classifier (`ClassifierModule.classifyTranscript`), score from `DetectionPipeline.evaluateChunk`.
+- On-device `TranscriptAnalyzer.analyze()` on Whisper output, run by `CallDetectionForegroundService.analyzeTranscript()`.
 
 ### Open questions
-- `HIGH_CLASSIFIER_THRESHOLD` exact value — tune against real call data. Proposed default: `0.75`.
+- `HIGH_CLASSIFIER_THRESHOLD` exact value (only relevant once an ML classifier replaces keyword matching). Proposed default: `0.75`.
 - Whether a single chunk above threshold is sufficient, or a rolling average over N chunks is more robust.
 - Whether VERIFIED report alone (without classifier confirmation) is enough for HIGH, or if both signals should be required.
 
@@ -172,7 +172,7 @@ Requires: all conditions from HIGH, plus the following action having been taken.
 | Number in local scam DB with enough reports | LOW | SQLite `scam_numbers` (synced from backend) |
 | Number in `scam_reports` with `UNVERIFIED` status | MEDIUM | Backend `scam_reports` (synced or queried) |
 | Number in `scam_reports` with `VERIFIED` status | HIGH | Backend `scam_reports` (synced or queried) |
-| Classifier score >= `HIGH_CLASSIFIER_THRESHOLD` | HIGH | On-device ONNX `ClassifierModule` |
+| Transcript keyword match | HIGH | On-device Whisper + `TranscriptAnalyzer` (Kotlin) |
 | Push dispatch to designated contact confirmed | HIGHEST | Backend push service (provider TBD) |
 
 ---

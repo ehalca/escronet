@@ -37,6 +37,13 @@ const install = spawnSync("npx", ["react-native", "run-android", "--no-packager"
 
 if (install.status !== 0) process.exit(install.status ?? 1);
 
+// Dev builds call the backend at localhost:3010 — forward it to this PC
+// (works for both the emulator and USB-connected phones).
+spawnSync(`${ANDROID_HOME}\\platform-tools\\adb.exe`, ["reverse", "tcp:3010", "tcp:3010"], {
+  stdio: "inherit",
+  shell: false,
+});
+
 // Start Metro in foreground so logs are visible here
 console.log("Starting Metro...");
 const metro = spawn("npx", ["react-native", "start"], {

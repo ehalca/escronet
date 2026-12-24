@@ -146,6 +146,9 @@ vite.config.ts.timestamp-*
 # React Native artifacts
 apps/mobile/android/.gradle/
 apps/mobile/android/app/build/
+apps/mobile/android/app/.cxx/
+# Whisper model — downloaded by the downloadWhisperModel Gradle task
+apps/mobile/android/app/src/main/assets/models/
 apps/mobile/android/build/
 apps/mobile/ios/Pods/
 apps/mobile/ios/build/
@@ -171,3 +174,7 @@ apps/mobile/Gemfile.lock
 tools/store-assets/
 my-release.jks
 build-release.ps1
+
+# Python bytecode
+__pycache__/
+*.py[cod]

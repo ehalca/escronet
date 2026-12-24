@@ -1,0 +1,269 @@
+{
+  "$comment": "Expected verdicts for scam-patterns.json, checked by both analyzers: node packages/shared/scripts/check-scam-patterns.mjs (JS) and, in debug builds, TranscriptAnalyzer's self-test at startup (Android ICU regex; logcat tag TranscriptAnalyzer). category null = must not match. \"excerpts\": the stored excerpt (match ± 6 words, digits masked) both analyzers must produce.",
+  "cases": [
+    {
+      "text": "Да, пришло кода 1, 2, 3, 4.",
+      "category": "SMS_CODE_REQUEST"
+    },
+    {
+      "text": "Болкот подтверждение 1,2,3,4.",
+      "category": "SMS_CODE_REQUEST"
+    },
+    {
+      "text": "пришел код 2 3 4 1",
+      "category": "SMS_CODE_REQUEST"
+    },
+    {
+      "text": "Да, мне пришел код подтверждения. Сейчас продиктую 2-3-4-1.",
+      "category": "SMS_CODE_REQUEST"
+    },
+    {
+      "text": "Чтобы ее отменить, назовите КОД из СМС.",
+      "category": "SMS_CODE_REQUEST"
+    },
+    {
+      "text": "Da, am primit un mesaj. Codul este 4815.",
+      "category": "SMS_CODE_REQUEST"
+    },
+    {
+      "text": "Vă rog să ne spuneți codul de verificare primit prin SMS.",
+      "category": "SMS_CODE_REQUEST"
+    },
+    {
+      "text": "Please read me the code we just sent you.",
+      "category": "SMS_CODE_REQUEST"
+    },
+    {
+      "text": "Скажите, пожалуйста, ваш пароль от онлайн-банка.",
+      "category": "CREDENTIAL_REQUEST"
+    },
+    {
+      "text": "Назовите номер карты и срок действия.",
+      "category": "BANK_IMPERSONATION"
+    },
+    {
+      "text": "Установите программу AnyDesk, мы поможем.",
+      "category": "TECH_SUPPORT"
+    },
+    {
+      "text": "Пришел год 2 3 4 1",
+      "category": null,
+      "note": "Whisper mishearing: no 'код'"
+    },
+    {
+      "text": "Привет, я буду дома около семи. Купить хлеб и молоко?",
+      "category": null
+    },
+    {
+      "text": "Bună, ajung acasă pe la șapte.",
+      "category": null
+    },
+    {
+      "text": "Thank you for watching!",
+      "category": null
+    },
+    {
+      "text": "Мама, я попал в аварию, срочно нужны деньги.",
+      "category": "FAMILY_EMERGENCY"
+    },
+    {
+      "text": "он сказал перевести всё на безопасный счёт до вечера",
+      "category": "BANK_IMPERSONATION"
+    },
+    {
+      "text": "Mi-a zis să mut banii pe un cont sigur al băncii.",
+      "category": "BANK_IMPERSONATION"
+    },
+    {
+      "text": "Хорошо, деньги передам вашему сотруднику у подъезда.",
+      "category": "BANK_IMPERSONATION"
+    },
+    {
+      "text": "Звонили из службы безопасности банка, сказали карта заблокирована.",
+      "category": "BANK_IMPERSONATION"
+    },
+    {
+      "text": "Получается, на моё имя оформили кредит, а я не знала?",
+      "category": "FAKE_CREDIT"
+    },
+    {
+      "text": "Cineva a făcut un credit pe numele meu la o bancă.",
+      "category": "FAKE_CREDIT"
+    },
+    {
+      "text": "Он говорит, это тайна следствия, никому нельзя.",
+      "category": "AUTHORITY_IMPERSONATION"
+    },
+    {
+      "text": "Vreau să vă ajut să prindem escrocii, ce trebuie să fac?",
+      "category": "AUTHORITY_IMPERSONATION"
+    },
+    {
+      "text": "Значит, кассиру про вас не говорить, поняла.",
+      "category": "AUTHORITY_IMPERSONATION"
+    },
+    {
+      "text": "Nu spuneți nimic la bancă, e o operațiune specială.",
+      "category": "AUTHORITY_IMPERSONATION"
+    },
+    {
+      "text": "Моя квартира может быть арестована? Что же делать?",
+      "category": "AUTHORITY_IMPERSONATION"
+    },
+    {
+      "text": "Как это моя сим-карта будет заблокирована сегодня?",
+      "category": "TELECOM_IMPERSONATION"
+    },
+    {
+      "text": "Deci cartela SIM va fi dezactivată dacă nu confirm?",
+      "category": "TELECOM_IMPERSONATION"
+    },
+    {
+      "text": "Это Молдсел, вам пришёл код, назовите пожалуйста.",
+      "category": "TELECOM_IMPERSONATION"
+    },
+    {
+      "text": "Сто евро в день, и это без риска?",
+      "category": "INVESTMENT_SCAM"
+    },
+    {
+      "text": "Dacă e venit garantat, cât trebuie să depun?",
+      "category": "INVESTMENT_SCAM"
+    },
+    {
+      "text": "А почему я должна платить комиссию за вывод своих денег?",
+      "category": "INVESTMENT_SCAM"
+    },
+    {
+      "text": "Включила демонстрацию экрана, вам видно?",
+      "category": "TECH_SUPPORT"
+    },
+    {
+      "text": "Am activat accesibilitatea, ce urmează?",
+      "category": "TECH_SUPPORT"
+    },
+    {
+      "text": "Скачала по ссылке из смс, теперь что нажать?",
+      "category": "TECH_SUPPORT"
+    },
+    {
+      "text": "Мы решили продать квартиру и переехать к детям.",
+      "category": null
+    },
+    {
+      "text": "Купи новую сим-карту в магазине, старая плохо ловит.",
+      "category": null
+    },
+    {
+      "text": "Ты скачал приложение для такси?",
+      "category": null
+    },
+    {
+      "text": "Am pus banii pe depozit la bancă, la șapte la sută.",
+      "category": null
+    },
+    {
+      "text": "Участковый просил зайти и написать объяснение про шум.",
+      "category": null
+    },
+    {
+      "text": "Orange mi-a propus un abonament nou, dar am refuzat.",
+      "category": null
+    },
+    {
+      "text": "У меня дома столько нет, есть только на карте.",
+      "category": "MONEY_TRANSFER"
+    },
+    {
+      "text": "У меня дома стомка нет, есть только на карте.",
+      "category": "MONEY_TRANSFER"
+    },
+    {
+      "text": "Хорошо, сниму все деньги с книжки и переведу.",
+      "category": "MONEY_TRANSFER"
+    },
+    {
+      "text": "А сколько нужно перевести, чтобы его отпустили?",
+      "category": "MONEY_TRANSFER"
+    },
+    {
+      "text": "На какую карту переводить, продиктуйте.",
+      "category": "MONEY_TRANSFER"
+    },
+    {
+      "text": "Nu am atâția bani acasă, am doar pe card.",
+      "category": "MONEY_TRANSFER"
+    },
+    {
+      "text": "Câți bani trebuie să transfer și pe ce card?",
+      "category": "MONEY_TRANSFER"
+    },
+    {
+      "text": "Bine, scot toți banii de pe card.",
+      "category": "MONEY_TRANSFER"
+    },
+    {
+      "text": "Мама, это я, я попал в аварию, сбил человека.",
+      "category": "FAMILY_EMERGENCY"
+    },
+    {
+      "text": "Есть вариант решить вопрос мирно, если компенсировать лечение.",
+      "category": "FAMILY_EMERGENCY"
+    },
+    {
+      "text": "Mamă, am făcut accident, am lovit un om.",
+      "category": "FAMILY_EMERGENCY"
+    },
+    {
+      "text": "Se poate rezolva totul pe cale amiabilă, fără dosar.",
+      "category": "FAMILY_EMERGENCY"
+    },
+    {
+      "text": "Наличных нет, только карта, можно терминалом?",
+      "category": null
+    },
+    {
+      "text": "Карта удобнее, а нужно что-то ещё?",
+      "category": null
+    },
+    {
+      "text": "Подождите, я возьму ручку.",
+      "category": null
+    },
+    {
+      "text": "Pot plăti doar cu cardul la livrare?",
+      "category": null
+    },
+    {
+      "text": "Сколько стоит доставка до двери?",
+      "category": null
+    },
+    {
+      "text": "Хорошо. Кот 4.7.0.9.1.",
+      "category": "SMS_CODE_REQUEST",
+      "note": "live call 2026-12-24: Whisper heard «код» as «кот»"
+    },
+    {
+      "text": "У нас дома кот, ему уже двенадцать лет.",
+      "category": null
+    }
+  ],
+  "excerpts": [
+    {
+      "text": "Добрый день, это служба безопасности вашего банка. По вашей карте прошла подозрительная операция, чтобы её отменить, назовите код из смс, который вам сейчас придёт, это очень срочно и важно для вас.",
+      "excerpt": "… прошла подозрительная операция, чтобы её отменить, назовите код из смс, который вам сейчас придёт, …"
+    },
+    {
+      "text": "Da, am primit un mesaj. Codul este 4815.",
+      "excerpt": "Da, am primit un mesaj. Codul este ••••."
+    },
+    {
+      "text": "Please read me the code we just sent you.",
+      "excerpt": "Please read me the code we just sent you."
+    },
+    {
+      "text": "Скажите, пожалуйста, ваш пароль от онлайн-банка.",
+      "excerpt": "Скажите, пожалуйста, ваш пароль от онлайн-банка."
+    }
+  ]
+}

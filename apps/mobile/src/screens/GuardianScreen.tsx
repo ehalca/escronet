@@ -35,7 +35,7 @@ const QRCode = QRCodeSvg as unknown as React.ComponentType<{
   value: string; size?: number; backgroundColor?: string; color?: string;
 }>;
 
-const WS_URL = __DEV__ ? "http://10.0.2.2:3010" : "https://api.escronet.com";
+const WS_URL = __DEV__ ? "http://localhost:3010" : "https://api.escronet.com";
 
 const KEYS = {
   guardians:   ["guardians"]    as const,
@@ -50,6 +50,7 @@ type QrModal =
   | { visible: true; qrUrl: string; code: string; expiresAt: string };
 
 type ScanModal = { visible: boolean; code: string; userLabel: string; guardianLabel: string };
+type RenameModal = { visible: false } | { visible: true; id: string; value: string };
 
 function extractCode(raw: string): string | null {
   try {
@@ -67,6 +68,7 @@ export function GuardianScreen({ route }: Props): React.JSX.Element {
   const queryClient = useQueryClient();
 
   const [qrModal, setQrModal] = useState<QrModal>({ visible: false });
+  const [renameModal, setRenameModal] = useState<RenameModal>({ visible: false });
   const [scanModal, setScanModal] = useState<ScanModal>({
     visible: false, code: "", userLabel: "", guardianLabel: "",
   });
@@ -114,7 +116,10 @@ export function GuardianScreen({ route }: Props): React.JSX.Element {
 
   const updateLabelMutation = useMutation({
     mutationFn: ({ id, label }: { id: string; label: string }) => api.guardians.updateLabel(id, label),
-    onSuccess: () => invalidateAll(),
+    onSuccess: () => {
+      setRenameModal({ visible: false });
+      invalidateAll();
+    },
     onError: () => Alert.alert("Error", "Failed to update label."),
   });
 
@@ -206,19 +211,16 @@ export function GuardianScreen({ route }: Props): React.JSX.Element {
     claimMutation.mutate({ code, userLabel, guardianLabel: scanModal.guardianLabel.trim() || undefined });
   };
 
+  // Alert.prompt is iOS-only, so renaming uses our own modal on both platforms.
   const handleUpdateLabel = (id: string, current: string | null) => {
-    Alert.prompt(
-      t("guardian.renameTitle"),
-      t("guardian.renameBody"),
-      [
-        { text: t("guardian.cancel"), style: "cancel" },
-        { text: t("guardian.save"), onPress: (label) => {
-          if (label?.trim()) updateLabelMutation.mutate({ id, label: label.trim() });
-        }},
-      ],
-      "plain-text",
-      current ?? "",
-    );
+    setRenameModal({ visible: true, id, value: current ?? "" });
+  };
+
+  const handleSaveLabel = () => {
+    if (!renameModal.visible) return;
+    const label = renameModal.value.trim();
+    if (!label) { Alert.alert("Error", t("guardian.labelRequired")); return; }
+    updateLabelMutation.mutate({ id: renameModal.id, label });
   };
 
   const handleRemoveGuardian = (id: string) => {
@@ -387,6 +389,44 @@ export function GuardianScreen({ route }: Props): React.JSX.Element {
           <TouchableOpacity style={styles.cameraClose} onPress={() => setCameraOpen(false)}>
             <Text style={styles.cameraCloseTxt}>✕</Text>
           </TouchableOpacity>
+        </View>
+      </Modal>
+
+      {/* ── Rename Modal ── */}
+      <Modal visible={renameModal.visible} transparent animationType="fade"
+        onRequestClose={() => setRenameModal({ visible: false })}>
+        <View style={styles.overlay}>
+          <View style={styles.modalCard}>
+            <Text style={styles.modalTitle}>{t("guardian.renameTitle")}</Text>
+            <Text style={styles.inputLabel}>{t("guardian.renameBody")}</Text>
+            <TextInput
+              style={styles.input}
+              value={renameModal.visible ? renameModal.value : ""}
+              onChangeText={(v) => setRenameModal((s) => (s.visible ? { ...s, value: v } : s))}
+              autoFocus
+              maxLength={100}
+              onSubmitEditing={handleSaveLabel}
+              placeholderTextColor="#546E7A"
+            />
+            <View style={styles.rowBtns}>
+              <TouchableOpacity
+                style={styles.secondaryBtn}
+                onPress={() => setRenameModal({ visible: false })}
+                disabled={updateLabelMutation.isPending}
+              >
+                <Text style={styles.secondaryBtnText}>{t("guardian.cancel")}</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[styles.primaryBtn, styles.flex1, updateLabelMutation.isPending && styles.disabledBtn]}
+                onPress={handleSaveLabel}
+                disabled={updateLabelMutation.isPending}
+              >
+                {updateLabelMutation.isPending
+                  ? <ActivityIndicator color="#fff" />
+                  : <Text style={styles.primaryBtnText}>{t("guardian.save")}</Text>}
+              </TouchableOpacity>
+            </View>
+          </View>
         </View>
       </Modal>
 

@@ -1,0 +1,7 @@
+# Lint rules for CI (.github/workflows/ci.yml). Pinned so a ruff upgrade
+# doesn't change what fails: pyflakes, syntax errors and likely bugs.
+target-version = "py312"
+line-length = 120
+
+[lint]
+select = ["E4", "E7", "E9", "F", "B"]

@@ -16,6 +16,9 @@ Call answered
     │               └── FCM push → guardian(s)
     │               └── retry loop starts
     │
+    ├── 30s+ every 15s → audio chunk → Whisper → TranscriptAnalyzer (Kotlin)
+    │           └── keyword match → risk_escalated (riskLevel=high), same handling as below
+    │
     ├── OTP SMS during call → risk_escalated (DeviceEventEmitter)
     │           ├── if alert exists → PATCH /api/alerts/:id/risk (riskLevel=highest)
     │           │       └── immediate FCM push + WS event → guardian(s)
@@ -27,6 +30,8 @@ Call answered
                     └── WS event alert_status_changed → guardian(s)
 ```
 
+If `call_ended` can't reach JS (app backgrounded or killed), the alert is closed by a fallback: a native retry loop, then `recoverMissedCallEnd()` on cold start or app foreground, then the backend `expireStaleAlerts()` cron (alerts still `active` after 4h). See [android.md](android.md#delivering-call_ended-to-js).
+
 ---
 
 ## Entity — `alerts` table
@@ -37,16 +42,21 @@ Call answered
 | `user_id`        | uuid         | no       | FK → users                                                  |
 | `caller_hash`    | varchar(128) | no       | SHA-256 of the normalised phone number (raw number never stored) |
 | `risk_level`     | varchar(20)  | no       | Current risk level; mutable — see escalation below         |
-| `score`          | float        | yes      | ONNX classifier confidence (0–1)                           |
-| `transcript_snippet` | text     | yes      | Short transcript excerpt for display                       |
+| `score`          | float        | yes      | Detection confidence (0–1); keyword analyzer gives 1.0     |
+| `transcript_snippet` | text     | yes      | The matched phrase ± 6 words, digits masked, ≤ 200 chars (`excerptAround()` in `scam-analyzer.ts` / `TranscriptAnalyzer.kt`). Guardians see it only if the user shares excerpts ([guardian.md](guardian.md#excerpt-sharing-separate-consent)). Deleted with the alert after 12 months |
 | `category`       | varchar(64)  | yes      | Scam category (FAKE_DELIVERY, SMS_CODE_REQUEST, etc.)      |
 | `call_duration`  | integer      | yes      | Seconds elapsed at the time of alert creation (≈30)        |
 | `call_started_at`| timestamptz  | yes      | When the call was answered (from Kotlin `onAnswered()`)    |
 | `detected_at`    | timestamptz  | no       | When the alert was created                                 |
 | `status`         | varchar(16)  | no       | `"active"` (default) or `"hung"`                          |
 | `hung_at`        | timestamptz  | yes      | Set by backend when status changes to `"hung"`             |
+| `call_session_id`| uuid         | yes      | Server transcription session of the call; unique           |
+| `archived_at`    | timestamptz  | yes      | When the protected user archived it (by hand or by the auto-archive job); null = in the open list. See [Archive](#archive) |
+| `unarchived_at`  | timestamptz  | yes      | Last restore from Archived; the auto-archive age counts from here |
 | `created_at`     | timestamptz  | no       | BaseEntity                                                  |
 | `updated_at`     | timestamptz  | no       | BaseEntity                                                  |
+
+`POST /api/v1/alerts` is idempotent on `callSessionId`: when an alert for that session already exists, the existing alert is returned. The phone's 30 s threshold alert and an escalation from the [server transcription](server-transcription.md) worker can both try to create it, in either order, and end up with one alert.
 
 `callDuration` is the number of seconds the call had been running when the alert was created (typically 30). It is used to reconstruct `callStartedAt` when that field is null (see Duration display below).
 
@@ -125,14 +135,17 @@ Risk level can be raised at any point during an active call. The current trigger
 
 ### What the backend does on `PATCH /api/alerts/:id/risk`
 
-1. Updates `riskLevel` on the alert row.
+Body: `{ riskLevel, category?, score?, transcriptSnippet? }`.
+
+0. **Levels only go up.** If `riskLevel` is the same as or lower than the stored level, nothing is downgraded and no one is notified. Only empty evidence fields are filled in, and the request returns 204.
+1. Updates `riskLevel`, plus any evidence fields provided, on the alert row.
 2. Loads all `AlertNotification` rows for the alert to get guardian IDs.
 3. Sends an immediate FCM push to every guardian with a registered token (no retry scheduled — the existing retry loop already covers this alert).
 4. Emits `alert_risk_changed` Socket.IO event to each guardian's room (`user:{guardianUserId}`).
 
 ### iOS note
 
-On iOS, SMS interception via broadcast receivers is not available. Risk escalation from OTP detection must come from the transcript classifier (ONNX model) or other on-device signal. The JS layer (`callEventService.ts`) and backend are fully iOS-compatible — only the Kotlin emission needs a Swift equivalent.
+On iOS, SMS interception via broadcast receivers is not available. Risk escalation from OTP detection must come from on-device transcript analysis (Android uses Whisper + `TranscriptAnalyzer` in Kotlin; iOS needs a Swift equivalent) or another on-device signal. The JS layer (`callEventService.ts`) and backend are fully iOS-compatible — only the Kotlin emission needs a Swift equivalent.
 
 ---
 
@@ -225,6 +238,22 @@ Groups (by protected user) are sorted alphabetically by label. Within each group
 
 ---
 
+## Archive
+
+Each person keeps their own view: the protected user archives their alerts (`alerts.archived_at`), and each guardian archives their copy (`alert_notifications.archived_at` / `unarchived_at`), so a guardian archiving an alert doesn't hide it from the protected user or from other guardians.
+
+**On the screen.** "My Alerts", "People I'm Guarding" and every per-person group fold away by tapping the header; the state is kept in MMKV (`storage/uiStore.ts`, id `ui`). Each of the two sections ends with an **Archived** group, folded by default; under the guardian section, archived alerts are grouped by person again.
+
+- Swipe a card left to archive it, or, in Archived, to restore it.
+- Long-press a card to start selecting, tap more cards, then use **Archive** / **Restore**, **Select all** or **Cancel** in the bar at the bottom. One selection covers one list: mine or guardian, open or archived.
+- The card moves at once (optimistic update) and comes back if the server refuses.
+- An alert whose call is still going (`status = active`) can't be archived; the server skips it too.
+- The unseen badge counts only alerts that aren't archived.
+
+**Auto-archive.** `users.alert_auto_archive` is `1d`, `1w` (default) or `1m`, and is set in Settings → Alerts. `AlertsService.autoArchive()` runs every hour and archives ended alerts older than that, for the protected user by their own setting and for each guardian by theirs. The age counts from `greatest(detected_at, unarchived_at)`, so a restored alert stays out for a full period before it goes back. Alerts are still deleted after 12 months, archived or not.
+
+---
+
 ## API reference
 
 | Method | Path | Auth | Description |
@@ -235,3 +264,7 @@ Groups (by protected user) are sorted alphabetically by label. Within each group
 | `PATCH` | `/api/v1/alerts/:id/status` | Bearer | Update alert status (`active`→`hung`); cancels retry loop |
 | `PATCH` | `/api/v1/alerts/:id/risk` | Bearer | Escalate risk level; immediate FCM + WS push to guardians |
 | `PATCH` | `/api/v1/alerts/notifications/:id/seen` | Bearer | Mark guardian notification as seen; stops retry for that notification |
+| `POST` | `/api/v1/alerts/archive` | Bearer | `{ ids, archived }`: archive or restore own alerts (up to 200); returns `{ updated }` |
+| `POST` | `/api/v1/alerts/notifications/archive` | Bearer | Same for the guardian's notifications |
+| `GET` | `/api/v1/alerts/archive-settings` | Bearer | `{ autoArchiveAfter: "1d" \| "1w" \| "1m" }` |
+| `PUT` | `/api/v1/alerts/archive-settings` | Bearer | Change the auto-archive period |

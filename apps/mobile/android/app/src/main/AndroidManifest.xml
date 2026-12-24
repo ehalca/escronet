@@ -12,6 +12,12 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <uses-permission android:name="android.permission.RECEIVE_SMS" />
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+    <!-- Scam warning over the lock screen (ScamWarningActivity via the alert notification) -->
+    <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <!-- Required on Android 14+ for foreground services that capture the microphone -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
     <application
       android:name=".MainApplication"
@@ -48,6 +54,16 @@
             <data android:scheme="https" android:host="escro.net" android:pathPrefix="/link" />
         </intent-filter>
       </activity>
+      <!-- In-call scam warning shown above the lock screen; never in recents -->
+      <activity
+        android:name=".ScamWarningActivity"
+        android:theme="@style/ScamWarningTheme"
+        android:launchMode="singleTop"
+        android:taskAffinity=".scamwarning"
+        android:excludeFromRecents="true"
+        android:showWhenLocked="true"
+        android:turnScreenOn="true"
+        android:exported="false" />
       <service
         android:name="app.notifee.core.ForegroundService"
         android:exported="false" />
@@ -59,13 +75,14 @@
         android:permission="android.permission.READ_PHONE_STATE">
         <intent-filter>
           <action android:name="android.intent.action.PHONE_STATE" />
+          <action android:name="android.intent.action.BOOT_COMPLETED" />
         </intent-filter>
       </receiver>
 
       <service
         android:name=".CallDetectionForegroundService"
         android:exported="false"
-        android:foregroundServiceType="specialUse">
+        android:foregroundServiceType="microphone|specialUse">
         <property
           android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
           android:value="Call monitoring for scam/spam detection" />

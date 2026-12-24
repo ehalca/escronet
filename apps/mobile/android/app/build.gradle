@@ -82,7 +82,107 @@ def enableProguardInReleaseBuilds = false
  */
 def jscFlavor = 'org.webkit:android-jsc:+'
 
+/**
+ * On-device Whisper: model + whisper.cpp sources are not stored in this repo.
+ *   - whisper.cpp is a git submodule (src/main/cpp/whisper.cpp): `git submodule update --init`
+ *   - the model is downloaded into src/main/assets/models/ (gitignored) and verified by SHA-256.
+ * To change model, update all three values below (hash from the Hugging Face file page).
+ */
+def whisperModelUrl    = "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-tiny.bin"
+def whisperModelSha256 = "be07e048e1e599ad46341c8d2a135645097a538221678b7acdd1b1919c6e1b21"
+def whisperModelFile   = file("src/main/assets/models/ggml-tiny.bin")
+
+def sha256Of = { File f ->
+    def digest = java.security.MessageDigest.getInstance("SHA-256")
+    f.withInputStream { is ->
+        byte[] buf = new byte[1 << 16]
+        int n
+        while ((n = is.read(buf)) > 0) digest.update(buf, 0, n)
+    }
+    digest.digest().encodeHex().toString()
+}
+
+tasks.register("checkWhisperSources") {
+    description = "Fails early with a clear message if the whisper.cpp submodule is not checked out."
+    def cmakeLists = file("src/main/cpp/whisper.cpp/CMakeLists.txt")
+    doLast {
+        if (!cmakeLists.exists()) {
+            throw new GradleException(
+                "whisper.cpp submodule is missing. Run: git submodule update --init --recursive")
+        }
+    }
+}
+
+tasks.register("downloadWhisperModel") {
+    description = "Downloads the Whisper model into assets/ if missing or corrupt, verifying its SHA-256."
+    // Gradle re-runs the task when the URL/hash change or the file is modified/deleted.
+    inputs.property("url", whisperModelUrl)
+    inputs.property("sha256", whisperModelSha256)
+    outputs.file(whisperModelFile)
+    doLast {
+        if (whisperModelFile.exists() && sha256Of(whisperModelFile) == whisperModelSha256) {
+            return
+        }
+        whisperModelFile.parentFile.mkdirs()
+        def tmp = new File(whisperModelFile.path + ".part")
+        logger.lifecycle("Downloading Whisper model from ${whisperModelUrl} ...")
+        new URL(whisperModelUrl).openStream().withCloseable { input ->
+            tmp.withOutputStream { out -> out << input }
+        }
+        def actual = sha256Of(tmp)
+        if (actual != whisperModelSha256) {
+            tmp.delete()
+            throw new GradleException(
+                "Whisper model checksum mismatch: expected ${whisperModelSha256}, got ${actual}")
+        }
+        whisperModelFile.delete()
+        if (!tmp.renameTo(whisperModelFile)) {
+            throw new GradleException("Could not move ${tmp} to ${whisperModelFile}")
+        }
+        logger.lifecycle("Whisper model saved to ${whisperModelFile} (${whisperModelFile.length()} bytes)")
+    }
+}
+
+/**
+ * Scam phrase patterns: one file shared with the backend analyzer
+ * (packages/shared/src/analyzer/scam-patterns.json, see docs/server-transcription.md →
+ * Shared analyzer patterns). Copied into generated assets on every build, never kept in
+ * this module. Debug builds also get the fixtures for TranscriptAnalyzer's self-test.
+ */
+def sharedAnalyzerDir     = file("../../../../packages/shared/src/analyzer")
+def scamPatternsFile      = new File(sharedAnalyzerDir, "scam-patterns.json")
+def scamFixturesFile      = new File(sharedAnalyzerDir, "scam-patterns.fixtures.json")
+def scamPatternsAssetsDir = layout.buildDirectory.dir("generated/scamPatterns/main").get().asFile
+def scamFixturesAssetsDir = layout.buildDirectory.dir("generated/scamPatterns/debug").get().asFile
+
+tasks.register("copyScamPatterns") {
+    description = "Copies the shared scam patterns (and test fixtures) into generated assets."
+    inputs.files(sharedAnalyzerDir.listFiles({ f -> f.name.startsWith("scam-patterns") } as FileFilter) ?: [])
+    outputs.dirs(scamPatternsAssetsDir, scamFixturesAssetsDir)
+    doLast {
+        [scamPatternsFile, scamFixturesFile].each { f ->
+            if (!f.exists()) throw new GradleException("Missing ${f} — the app's scam detection is built from it.")
+        }
+        new groovy.json.JsonSlurper().parse(scamPatternsFile) // fail the build on broken JSON
+        project.copy { from scamPatternsFile; into scamPatternsAssetsDir }
+        project.copy { from scamFixturesFile; into scamFixturesAssetsDir }
+    }
+}
+
+tasks.named("preBuild") { dependsOn("checkWhisperSources", "downloadWhisperModel", "copyScamPatterns") }
+
 android {
+    sourceSets {
+        main.assets.srcDirs += scamPatternsAssetsDir
+        debug.assets.srcDirs += scamFixturesAssetsDir
+    }
+
+    kotlinOptions {
+        // firebase-auth 24 (used natively by ServerTranscriptionClient) ships Kotlin 2.3
+        // metadata; this project compiles with Kotlin 1.9. We only call its Java API, so
+        // skip the metadata version check. Remove when the project moves to Kotlin 2.x.
+        freeCompilerArgs += ["-Xskip-metadata-version-check"]
+    }
     ndkVersion rootProject.ext.ndkVersion
     buildToolsVersion rootProject.ext.buildToolsVersion
     compileSdk rootProject.ext.compileSdkVersion
@@ -92,8 +192,22 @@ android {
         applicationId "com.escronet"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode project.hasProperty('versionCode') ? project.versionCode.toInteger() : 1
+        versionCode project.hasProperty('versionCode') ? project.versionCode.toInteger() : 3
         versionName project.hasProperty('versionName') ? project.versionName : "1.0"
+
+        externalNativeBuild {
+            cmake {
+                cppFlags "-std=c++17"
+                abiFilters "arm64-v8a", "armeabi-v7a", "x86_64"
+            }
+        }
+    }
+
+    externalNativeBuild {
+        cmake {
+            path "src/main/cpp/CMakeLists.txt"
+            version "3.22.1"
+        }
     }
     signingConfigs {
         debug {
@@ -127,6 +241,12 @@ dependencies {
 
     // Bundle MLKit barcode scanner so it doesn't need a Play Services dynamic download
     implementation("com.google.mlkit:barcode-scanning:17.3.0")
+
+    // ServerTranscriptionClient reads the Firebase ID token natively. RN Firebase declares
+    // firebase-auth as `implementation`, so it isn't on our compile classpath. Keep the BoM
+    // in step with @react-native-firebase/app's package.json → sdkVersions.android.firebase.
+    implementation platform("com.google.firebase:firebase-bom:34.14.0")
+    implementation "com.google.firebase:firebase-auth"
 
     if (hermesEnabled.toBoolean()) {
         implementation("com.facebook.react:hermes-android")
