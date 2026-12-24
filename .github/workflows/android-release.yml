@@ -133,7 +133,9 @@ jobs:
         if: steps.gate.outputs.yes == 'true'
         id: ver
         run: |
-          echo "code=$(git rev-list --count HEAD)" >> $GITHUB_OUTPUT
+          # Commit count + 100: version codes up to 48 were used by hand-uploaded and
+          # failed builds, and Play never accepts a version code twice.
+          echo "code=$(( $(git rev-list --count HEAD) + 100 ))" >> $GITHUB_OUTPUT
           echo "name=$(node -p "require('./package.json').version")" >> $GITHUB_OUTPUT
 
       # ── 6. Build release AAB ─────────────────────────────────────────────────
