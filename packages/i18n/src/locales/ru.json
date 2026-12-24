@@ -23,6 +23,8 @@
     "noGuardingSub": "Станьте хранителем, чтобы видеть здесь оповещения",
     "unknownUser": "Неизвестный",
     "durationSecs_one": "{{count}} сек",
+    "durationSecs_few": "{{count}} сек",
+    "durationSecs_many": "{{count}} сек",
     "durationSecs_other": "{{count}} сек",
     "durationMinsAndSecs": "{{m}} мин {{s}} сек",
     "durationHoursAndMins": "{{h}} ч {{m}} мин",

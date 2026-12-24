@@ -9,7 +9,6 @@ import { buildGuardianNotification, ALERT_CHANNEL_ID } from "./src/services/push
 // Keeps the foreground service alive until stopForegroundService() is called.
 notifee.registerForegroundService(() => {
   return new Promise((resolve) => {
-    // eslint-disable-next-line no-undef
     global.__stopCallMonitorService = resolve;
   });
 });

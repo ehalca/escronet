@@ -21,8 +21,8 @@
     "dev:android": "pnpm --filter @escronet/mobile dev:android",
     "dev": "docker compose -f local-docker-compose.yml up -d && concurrently -n shared,backend,frontend -c cyan,blue,green \"pnpm dev:shared\" \"pnpm dev:backend\" \"pnpm dev:frontend\"",
     "dev:shared": "pnpm --filter @escronet/shared dev:types",
-    "lint": "pnpm -r lint",
-    "typecheck": "pnpm -r typecheck",
+    "lint": "pnpm -r --filter !escronet lint",
+    "typecheck": "pnpm -r --filter !escronet typecheck",
     "generate:assets": "node tools/generate-assets.mjs"
   },
   "devDependencies": {
@@ -31,5 +31,14 @@
     "concurrently": "^10.0.3",
     "sharp": "^0.35.1",
     "typescript": "^6.0.3"
+  },
+  "pnpm": {
+    "packageExtensions": {
+      "eslint-config-next": {
+        "peerDependencies": {
+          "next": "*"
+        }
+      }
+    }
   }
 }

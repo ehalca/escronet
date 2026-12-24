@@ -23,6 +23,7 @@
     "noGuardingSub": "Asociază-te cu cineva ca guardian pentru a vedea alertele lor",
     "unknownUser": "Necunoscut",
     "durationSecs_one": "{{count}} sec",
+    "durationSecs_few": "{{count}} sec",
     "durationSecs_other": "{{count}} sec",
     "durationMinsAndSecs": "{{m}} min {{s}} sec",
     "durationHoursAndMins": "{{h}} oră {{m}} min",

@@ -1,0 +1,212 @@
+# PR and main checks (docs/ci-cd.md, section 5). Make "CI passed" the one
+# required status check on main: it fails if any job below failed and passes
+# when path-filtered jobs were skipped.
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  changes:
+    name: Detect changes
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      android: ${{ steps.filter.outputs.android }}
+      transcriber: ${{ steps.filter.outputs.transcriber }}
+      docker: ${{ steps.filter.outputs.docker }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dorny/paths-filter@v3
+        id: filter
+        with:
+          filters: |
+            android:
+              - 'apps/mobile/**'
+              - 'packages/**'
+              - 'pnpm-lock.yaml'
+              - '.github/workflows/ci.yml'
+            transcriber:
+              - 'apps/transcriber/**'
+              - '.github/workflows/ci.yml'
+            docker:
+              - 'apps/backend/**'
+              - 'apps/frontend/**'
+              - 'apps/transcriber/**'
+              - 'packages/**'
+              - 'pnpm-lock.yaml'
+              - '.npmrc'
+              - '.github/workflows/ci.yml'
+
+  pr-title:
+    name: PR title (Conventional Commits)
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      pull-requests: read
+    steps:
+      - uses: amannn/action-semantic-pull-request@v5
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          types: |
+            feat
+            fix
+            perf
+            refactor
+            docs
+            test
+            build
+            ci
+            chore
+            revert
+          requireScope: false
+
+  node:
+    name: Typecheck, lint, shared checks
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Drop the Windows-only virtual store path
+        run: sed -i '/virtual-store-dir/d' .npmrc
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Build shared types
+        run: pnpm --filter @escronet/shared build:types
+      - name: Typecheck (all workspaces)
+        run: pnpm -r --filter '!escronet' typecheck
+      - name: Lint
+        run: pnpm -r --filter '!escronet' lint
+      - name: Scam patterns (JS analyzer against the fixtures)
+        run: pnpm --filter @escronet/shared check:patterns
+      - name: Locale keys and placeholders (en/ro/ru)
+        run: pnpm --filter @escronet/i18n check:locales
+
+  android:
+    name: Android Kotlin compile
+    needs: changes
+    if: needs.changes.outputs.android == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: true # whisper.cpp, checked by preBuild
+      - name: Drop the Windows-only virtual store path
+        run: sed -i '/virtual-store-dir/d' .npmrc
+      - uses: actions/setup-java@v4
+        with:
+          java-version: '17'
+          distribution: temurin
+          cache: gradle
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Build shared types
+        run: pnpm --filter @escronet/shared build:types
+      - name: Cache the Whisper model
+        uses: actions/cache@v4
+        with:
+          path: apps/mobile/android/app/src/main/assets/models
+          key: whisper-model-${{ hashFiles('apps/mobile/android/app/build.gradle') }}
+      # The real file is gitignored; the google-services plugin only needs a
+      # well-formed config for com.escronet to compile.
+      - name: Placeholder Firebase config
+        run: |
+          f=apps/mobile/android/app/google-services.json
+          [ -f "$f" ] || cat > "$f" <<'JSON'
+          {
+            "project_info": { "project_number": "000000000000", "project_id": "escronet-ci", "storage_bucket": "escronet-ci.appspot.com" },
+            "client": [{
+              "client_info": { "mobilesdk_app_id": "1:000000000000:android:0000000000000000", "android_client_info": { "package_name": "com.escronet" } },
+              "oauth_client": [],
+              "api_key": [{ "current_key": "ci-placeholder" }],
+              "services": { "appinvite_service": { "other_platform_oauth_client": [] } }
+            }],
+            "configuration_version": "1"
+          }
+          JSON
+      - name: compileDebugKotlin
+        working-directory: apps/mobile/android
+        run: ./gradlew app:compileDebugKotlin --no-daemon
+        env:
+          GRADLE_OPTS: "-Xmx4g -XX:MaxMetaspaceSize=512m"
+          NODE_PATH: ${{ github.workspace }}/apps/mobile/node_modules:${{ github.workspace }}/node_modules
+
+  transcriber:
+    name: Transcriber lint
+    needs: changes
+    if: needs.changes.outputs.transcriber == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install ruff==0.17.8
+      - run: ruff check apps/transcriber
+      - name: Byte-compile
+        run: python -m compileall -q apps/transcriber/transcriber
+
+  docker:
+    name: Docker build (${{ matrix.image }})
+    needs: changes
+    if: needs.changes.outputs.docker == 'true'
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - image: backend
+            context: .
+            file: apps/backend/Dockerfile
+          - image: frontend
+            context: .
+            file: apps/frontend/Dockerfile
+          - image: transcriber
+            context: apps/transcriber
+            file: apps/transcriber/Dockerfile
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/build-push-action@v6
+        with:
+          context: ${{ matrix.context }}
+          file: ${{ matrix.file }}
+          push: false
+          cache-from: type=gha,scope=${{ matrix.image }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.image }}
+          build-args: |
+            NEXT_PUBLIC_BACKEND_URL=https://escronet.com
+
+  ci-passed:
+    name: CI passed
+    if: always()
+    needs: [changes, pr-title, node, android, transcriber, docker]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Fail if any job failed or was cancelled
+        if: contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')
+        run: exit 1
+      - run: echo "All required checks passed or were not needed."

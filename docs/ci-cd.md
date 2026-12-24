@@ -1,6 +1,6 @@
 # CI/CD, versioning and breaking changes
 
-> **Status: agreed design, not implemented yet.** The workflows that run today are listed under [Current state](#current-state). Section 8 gives the implementation order.
+> **Status: agreed design, being implemented.** Step 1 of section 8 (`ci.yml`) is done; the rest is not built yet. The workflows that run today are listed under [Current state](#current-state).
 
 ## Goals and constraints
 
@@ -169,7 +169,7 @@ Required secrets:
 
 ## 8. Implementation order
 
-1. `ci.yml` with required checks, the frontend ESLint fix, and PR title lint.
+1. ~~`ci.yml` with required checks, the frontend ESLint fix, and PR title lint.~~ Done, see [ci.yml today](#ciyml-today).
 2. Server: fixed image tags, explicit migration step, blue/green deploy with backup and rollback, then remove Watchtower.
 3. Version headers, `config/version-policy.json`, `app.versionPolicy`, the 426 middleware, and the update popup and blocking screen in the app.
 4. release-please, the shared build number, the merged `ios.yml`, Android promotion and rollout.
@@ -185,7 +185,24 @@ What runs today, and what this design replaces:
 | [android-release.yml](../.github/workflows/android-release.yml) | Every push to `main` sends a signed AAB to the Play internal track. A source hash skips unchanged builds. | The hash only covers `.ts/.tsx/.kt/.java/.json` files, so a change to the manifest, `res/`, assets or the Gradle settings alone skips the release. `versionName` is the root `package.json` version for every build. |
 | [ios.yml](../.github/workflows/ios.yml), [testflight.yml](../.github/workflows/testflight.yml) | Both can upload to TestFlight. | Two different signing setups (match vs p12 secrets). The Xcode project is generated during CI by `ios-scaffold.sh`. The build number is `run_number`, which differs from Android's. |
 | [deploy.yml](../.github/workflows/deploy.yml) | Every push to `main` pushes `:backend`, `:frontend` and `:transcriber` images, and Watchtower deploys them within about 30 s. | No checks before deploy. The tags are mutable, so there's no rollback image. No backup is taken, and migrations run on backend start. |
-| PR checks | None | No tests yet, and the frontend ESLint setup is broken (missing `next/dist/compiled/babel/eslint-parser`). |
+| [ci.yml](../.github/workflows/ci.yml) | PR and `main` checks, described below. | No backend unit tests yet. Not yet a required check: set **CI passed** as required in the `main` branch protection. |
+
+### ci.yml today
+
+Runs on every PR and every push to `main`. Branch protection should require only **CI passed**, which fails if any other job failed and passes when a path-filtered job was skipped.
+
+| Job | Runs | Checks |
+|---|---|---|
+| PR title | PRs | Conventional Commits types: feat, fix, perf, refactor, docs, test, build, ci, chore, revert |
+| Typecheck, lint, shared checks | Always | Shared types build; `typecheck` and `lint` in every workspace; `check:patterns` (JS analyzer against `scam-patterns.fixtures.json`); `check:locales` (same keys, plural forms and `{{placeholders}}` in en/ro/ru) |
+| Android Kotlin compile | `apps/mobile`, `packages` or the lockfile changed | `app:compileDebugKotlin`, with a placeholder `google-services.json` (the real one is gitignored) and the Whisper model cached |
+| Transcriber lint | `apps/transcriber` changed | `ruff check` with the rules pinned in `apps/transcriber/ruff.toml`, and a byte-compile |
+| Docker build | Backend, frontend, transcriber or `packages` changed | Builds the three images without pushing, with a GitHub Actions layer cache |
+
+Notes:
+- **ESLint** uses flat configs in all three apps (`eslint.config.mjs`). The frontend failure came from the out-of-tree pnpm virtual store (`virtual-store-dir=C:\escrvs` in `.npmrc`): `eslint-config-next` couldn't resolve `next`. A `pnpm.packageExtensions` entry in the root `package.json` now declares `next` as its peer. CI deletes the `virtual-store-dir` line before installing, as the Dockerfiles do.
+- The root `typecheck` and `lint` scripts use `--filter !escronet`, so `pnpm -r` doesn't run the root package's own script again.
+- **Not yet:** the analyzer self-test as a JVM unit test (`TranscriptAnalyzer` uses `android.icu` regexes, so it needs Robolectric or an instrumented test; the app still runs it in debug builds), `assembleDebug`, the iOS simulator build (still in `ios.yml`, which runs on PRs), backend unit tests, and the upgrade-path and backward-compatibility suites (step 5).
 
 ## Later: OTA updates
 

@@ -15,7 +15,6 @@ import type {
   UpdateAlertRiskInput,
   CreateAlertResponse,
   AlertRecord,
-  AlertNotificationRecord,
   ListMyAlertsResponse,
   ListAlertNotificationsResponse,
   ArchiveAlertsInput,
