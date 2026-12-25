@@ -35,7 +35,7 @@ const QRCode = QRCodeSvg as unknown as React.ComponentType<{
   value: string; size?: number; backgroundColor?: string; color?: string;
 }>;
 
-const WS_URL = __DEV__ ? "http://localhost:3010" : "https://api.escronet.com";
+const WS_URL = __DEV__ ? "http://localhost:3010" : "https://escronet.com";
 
 const KEYS = {
   guardians:   ["guardians"]    as const,

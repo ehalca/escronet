@@ -192,6 +192,6 @@ class ServerTranscriptionClient(private val baseUrl: String = defaultBaseUrl()) 
         // Same hosts as apps/mobile/src/api/api.ts. Dev: localhost is forwarded to the
         // machine running the backend with `adb reverse tcp:3010 tcp:3010`.
         fun defaultBaseUrl(): String =
-            if (BuildConfig.DEBUG) "http://localhost:3010/api" else "https://api.escronet.com/api"
+            if (BuildConfig.DEBUG) "http://localhost:3010/api" else "https://escronet.com/api"
     }
 }
