@@ -5,7 +5,7 @@ import { ALERT_LIST_CHANGED_EVENT } from "./callEventService";
 
 const WS_BASE_URL = __DEV__
   ? "http://localhost:3010" // via adb reverse, see api.ts
-  : "https://api.escronet.com";
+  : "https://escronet.com";
 
 let socket: Socket | null = null;
 
